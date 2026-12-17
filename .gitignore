@@ -18,3 +18,7 @@ app/.hbuilderx/
 *~
 .DS_Store
 .openclaw/
+
+# python 缓存
+__pycache__/
+*.pyc

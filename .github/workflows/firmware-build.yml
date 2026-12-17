@@ -62,6 +62,13 @@ jobs:
           python3 firmware/tools/gen_init.py --check
           python3 firmware/tools/gen_font.py --check
           python3 firmware/tools/gen_cjk_font.py --check
+          python3 firmware/tools/gen_assets.py --check
+
+      - name: 素材齐套性报告（不判失败）
+        working-directory: .
+        run: |
+          set +e
+          python3 firmware/tools/check_assets.py || true
 
       - name: 编译固件
         run: |
