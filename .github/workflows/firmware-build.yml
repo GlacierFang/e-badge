@@ -1,0 +1,118 @@
+name: 编译固件
+
+# 固件就在本仓的 firmware/ 目录（不是独立仓）—— 所有路径相对仓库根。
+#
+# 本机没有 PlatformIO / ESP-IDF，固件只能由 CI 编译，
+# 产物走 Release，用户用 esptool 烧到 ESP32-C3 的 USB 口。
+
+on:
+  push:
+    branches:
+      - main
+      - 'recovery/**'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release 标签（留空则用 fw-<短SHA>）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: firmware
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 允许 git 读取工作区
+        run: git config --global --add safe.directory '*'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.9"
+
+      - name: 缓存 PlatformIO 包
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: pio-pkg-${{ hashFiles('firmware/platformio.ini') }}-py3.11.9
+
+      # PlatformIO Core 钉死 6.1.18 —— 与 abbot 同一条已验证的路。
+      - name: 装 PlatformIO
+        run: |
+          set -e
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade 'platformio==6.1.18'
+          pio --version
+
+      # 初始化序列是「生成物」：源文件改了没重跑生成器，红在这里。
+      - name: 校验 GC9A01 初始化序列与源文件一致
+        working-directory: .
+        run: |
+          set -e
+          python3 firmware/tools/gen_init.py --check
+
+      - name: 编译固件
+        run: |
+          set +e
+          {
+            echo '### platformio.ini'
+            cat platformio.ini
+            echo
+            echo '### pio run'
+          } > build.log
+          pio run -v 2>&1 | tee -a build.log
+          rc=${PIPESTATUS[0]}
+          echo "PIORC=$rc" | tee -a build.log
+          exit $rc
+
+      - name: 构建产物清单
+        if: always()
+        run: |
+          set +e
+          {
+            echo '### 构建产物'
+            ls -la .pio/build/esp32-c3/ 2>/dev/null
+          } > usage.log
+          cat usage.log
+
+      - name: 提取编译错误
+        if: always()
+        run: |
+          set +e
+          echo '### 错误行'
+          grep -hn -iE 'error:|fatal error|undefined reference|no such file|bad interpreter' build.log | head -20 || true
+          echo '### 日志尾'
+          tail -30 build.log
+
+      - name: 上传固件产物
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ebadge-firmware
+          path: firmware/.pio/build/esp32-c3/*.bin
+          if-no-files-found: error
+
+      - name: 建 Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          cd firmware
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then TAG="fw-${{ github.sha }}"; fi
+          FILES=$(ls .pio/build/esp32-c3/*.bin 2>/dev/null | tr '\n' ' ')
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" $FILES --title "电子吧唧固件 ${{ github.sha }}" --notes "ESP32-C3 + GC9A01 圆屏固件"
+          fi
