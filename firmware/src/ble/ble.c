@@ -121,58 +121,17 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
 /* HELLO：固件版本、当前卡、支持的卡位图 —— App 用它动态生成宫格 */
 static void send_hello(void)
 {
+    static const char *fmt =
+        "{"fw":"0.1.0","proto":1,"card":%d,"name":"E-Badge","
+        ""supportedMask":%d,"enabledMask":%d}";
     char json[192];
-    snprintf(json, sizeof(json),
-             "{"fw":"0.1.0","proto":1,"card":%d,"name":"E-Badge","
-             ""supportedMask":%d,"enabledMask":%d}",
-             0, 0x7FF, 0x7FF);
+    snprintf(json, sizeof(json), fmt, 0, 0x7FF, 0x7FF);
     ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
 }
 
+
 /* ---------------- GAP 事件 ---------------- */
 static void start_adv(void);
-
-static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
-{
-    (void)arg;
-    switch (event->event) {
-        case BLE_GAP_EVENT_CONNECT:
-            if (event->connect.status == 0) {
-                s_conn_handle = event->connect.conn_handle;
-                s_connected = 1;
-                s_authed = 0;
-                ESP_LOGI(TAG, "已连接");
-                ble_gap_adv_stop();
-            } else {
-                s_connected = 0;
-                start_adv();
-            }
-            break;
-        case BLE_GAP_EVENT_DISCONNECT:
-            s_connected = 0;
-            s_authed = 0;
-            s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-            ESP_LOGI(TAG, "已断开");
-            start_adv();
-            break;
-        case BLE_GAP_EVENT_SUBSCRIBE:
-            if (event->subscribe.attr_handle) {
-                s_notify_handle = event->subscribe.attr_handle;
-                ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_handle);
-                send_hello();   /* App 靠这个包知道设备支持哪些卡 */
-            }
-            break;
-        case BLE_GAP_EVENT_MTU:
-            ESP_LOGI(TAG, "MTU = %d", event->mtu.value);
-            break;
-        case BLE_GAP_EVENT_ADV_COMPLETE:
-            start_adv();
-            break;
-        default:
-            break;
-    }
-    return 0;
-}
 
 static void start_adv(void)
 {
@@ -185,50 +144,67 @@ static void start_adv(void)
     fields.name_is_complete = 1;
     fields.tx_pwr_lvl_is_present = 1;
     fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
-    ble_gap_adv_start(s_own_addr_type, &fields, BLE_HS_FOREVER, NULL);
+    int rc = ble_gap_adv_set_fields(&fields);
+    if (rc != 0) { ESP_LOGE(TAG, "adv_set_fields rc=%d", rc); return; }
+    struct ble_gap_adv_params params;
+    memset(&params, 0, sizeof(params));
+    params.conn_mode = BLE_GAP_CONN_MODE_UND;
+    params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL);
+    if (rc != 0) ESP_LOGE(TAG, "adv_start rc=%d", rc);
+}
+
+static int gap_event(struct ble_gap_event *event, void *arg)
+{
+    (void)arg;
+    switch (event->type) {
+        case BLE_GAP_EVENT_CONNECT:
+            if (event->connect.status == 0) {
+                s_conn_handle = event->connect.conn_handle;
+                s_connected = 1;
+                s_authed = 0;
+                ESP_LOGI(TAG, "已连接");
+            } else {
+                s_connected = 0;
+                start_adv();
+            }
+            return 0;
+        case BLE_GAP_EVENT_DISCONNECT:
+            s_connected = 0;
+            s_authed = 0;
+            s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+            ESP_LOGI(TAG, "已断开");
+            start_adv();
+            return 0;
+        case BLE_GAP_EVENT_SUBSCRIBE:
+            if (event->subscribe.attr_handle) {
+                s_notify_handle = event->subscribe.attr_handle;
+                ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_handle);
+                send_hello();
+            }
+            return 0;
+        case BLE_GAP_EVENT_MTU:
+            ESP_LOGI(TAG, "MTU = %d", event->mtu.value);
+            return 0;
+        case BLE_GAP_EVENT_ADV_COMPLETE:
+            start_adv();
+            return 0;
+        default:
+            return 0;
+    }
 }
 
 static void ble_on_sync(void)
 {
     int rc = ble_hs_util_ensure_addr(0);
     if (rc != 0) { ESP_LOGE(TAG, "ensure_addr rc=%d", rc); return; }
-    rc = ble_hs_util_ensure_id_addr();
-    if (rc != 0) { ESP_LOGE(TAG, "ensure_id_addr rc=%d", rc); return; }
+    rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
+    if (rc != 0) { ESP_LOGE(TAG, "infer_auto rc=%d", rc); return; }
     rc = ble_gatts_count_cfg(GATT_SVCS);
     if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
     rc = ble_gatts_add_svcs(GATT_SVCS);
     if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
-    rc = ble_gatts_start();
-    if (rc != 0) { ESP_LOGE(TAG, "gatts_start rc=%d", rc); return; }
     start_adv();
-}
-
-static void ble_host_task(void *param)
-{
-    (void)param;
-    nimble_port_run();
-    ESP_LOGE(TAG, "nimble_port_run 退出");
-}
-
-void ble_init(void)
-{
-    load_pin();
-
-    ESP_ERROR_CHECK(nimble_port_init());
-
-    ble_hs_cfg.gatts_register_cb = gatt_event_handler;
-    ble_hs_cfg.sync_cb = ble_on_sync;
-    ble_hs_cfg.reset_cb = NULL;
-    /* 链路加密：Just Works 绑定（SC），应用层再用 6 位码确认"谁能操作" */
-    ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_NO_OUTPUT;
-    ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
-    ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
-    ble_hs_cfg.sm_mitm = 0;
-    ble_hs_cfg.sm_sc = 1;
-
-    ble_svc_gap_device_name_set("E-Badge");
-    nimble_port_freertos_init(ble_host_task);
 }
 
 /* ---------------- 发送 ---------------- */
