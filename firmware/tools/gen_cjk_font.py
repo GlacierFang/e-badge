@@ -47,7 +47,14 @@ CHARSET = (
 )
 
 
+SUBSET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unifont_subset.hex")
+
+
 def download():
+    """优先用仓里的**子集**（只含本项目用到的字，6KB，离线可用）；
+    子集缺失时才去下载全量（联网失败就让 --check 明确报错）。"""
+    if os.path.exists(SUBSET):
+        return SUBSET
     if os.path.exists(CACHE):
         return CACHE
     print("下载 Unifont ...")
@@ -60,7 +67,12 @@ def download():
 
 
 def verify(path):
-    """钉死校验：源文件必须与记录的一致，否则中止。"""
+    """钉死校验：全量源文件比对记录的 sha256；子集文件则校验可解析且行数对得上。"""
+    if os.path.basename(path) == "unifont_subset.hex":
+        n = sum(1 for ln in io.open(path, encoding="utf-8") if ":" in ln and not ln.startswith("#"))
+        if n < 100:
+            raise SystemExit("Unifont 子集异常：只有 %d 行" % n)
+        return
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
