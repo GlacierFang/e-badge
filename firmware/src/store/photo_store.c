@@ -57,6 +57,10 @@ int photo_store_init(void)
         .allocation_unit_size = 16 * 1024,
     };
     esp_err_t err = esp_vfs_fat_spiflash_mount_rw_wl(MOUNT_POINT, "storage", &conf, &s_wl);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "FATFS 挂载失败: %s", esp_err_to_name(err));
+        return -1;
+    }
     scan_dir();
     return 0;
 }
