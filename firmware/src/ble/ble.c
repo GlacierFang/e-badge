@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "host/ble_gatt.h"
+#include "host/ble_uuid.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
@@ -28,7 +29,8 @@ static const ble_uuid128_t UUID_NOTIFY =
                      0x00, 0x00, 0x62, 0xfe, 0x00, 0x00, 0x00, 0x00);
 
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-static uint16_t s_notify_val_handle = 0;
+static uint16_t s_notify_handle = 0;
+static uint16_t s_write_handle = 0;
 static uint8_t  s_own_addr_type;
 static int  s_connected = 0;
 static int  s_authed = 0;
@@ -57,18 +59,23 @@ static void load_pin(void)
     ESP_LOGI(TAG, "配对码 %s", s_pin);
 }
 
-/* ---------------- GATT 写回调 ---------------- */
+/* ---------------- GATT 访问回调 ---------------- */
+/* 签名照 IDF 的 bleprph 示例：ble_gatt_access_ctxt + ctxt->om（os_mbuf） */
 static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
-                         struct ble_gatt_attr *attr, struct ble_gatt_ctxt *ctxt,
-                         void *arg)
+                         struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
-    (void)conn_handle; (void)attr_handle; (void)attr; (void)arg;
-    if (ctxt->op != BLE_GATT_WRITE_REQ && ctxt->op != BLE_GATT_WRITE_CMD) return 0;
+    (void)conn_handle; (void)attr_handle; (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return 0;
 
+    uint8_t buf[512];
+    uint16_t len = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
     proto_pkt_t pkt;
-    int rc = proto_decode(ctxt->data, ctxt->data_len, &pkt);
+    int rc = proto_decode(buf, len, &pkt);
     if (rc != 0) {
-        ESP_LOGW(TAG, "包解析失败 rc=%d", rc);
+        ESP_LOGW(TAG, "包解析失败 rc=%d len=%d", rc, (int)len);
         return 0;
     }
     if (!s_authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
@@ -82,10 +89,9 @@ static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
 }
 
 static int gatt_notify_cb(uint16_t conn_handle, uint16_t attr_handle,
-                          struct ble_gatt_attr *attr, struct ble_gatt_ctxt *ctxt,
-                          void *arg)
+                          struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
-    (void)conn_handle; (void)attr_handle; (void)attr; (void)ctxt; (void)arg;
+    (void)conn_handle; (void)attr_handle; (void)ctxt; (void)arg;
     return 0;
 }
 
@@ -97,21 +103,20 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
             {
                 .uuid = &UUID_WRITE.u,
                 .access_cb = gatt_write_cb,
-                .val = { .len = 0 },
                 .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+                .val_handle = &s_write_handle,
             },
             {
                 .uuid = &UUID_NOTIFY.u,
                 .access_cb = gatt_notify_cb,
-                .val = { .len = 0 },
                 .flags = BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &s_notify_handle,
             },
             { 0 },
         },
     },
     { 0 },
 };
-
 
 /* HELLO：固件版本、当前卡、支持的卡位图 —— App 用它动态生成宫格 */
 static void send_hello(void)
@@ -152,8 +157,8 @@ static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
             break;
         case BLE_GAP_EVENT_SUBSCRIBE:
             if (event->subscribe.attr_handle) {
-                s_notify_val_handle = event->subscribe.attr_handle;
-                ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_val_handle);
+                s_notify_handle = event->subscribe.attr_handle;
+                ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_handle);
                 send_hello();   /* App 靠这个包知道设备支持哪些卡 */
             }
             break;
@@ -229,13 +234,13 @@ void ble_init(void)
 /* ---------------- 发送 ---------------- */
 int ble_send(uint8_t type, const uint8_t *payload, int len)
 {
-    if (!s_connected || !s_notify_val_handle) return -1;
+    if (!s_connected || !s_notify_handle) return -1;
     uint8_t buf[PROTO_HDR_LEN + 256];
     int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
     if (n < 0) return -1;
     struct os_mbuf *om = os_mbuf_from_flat_data(buf, (uint16_t)n);
     if (!om) return -1;
-    int rc = ble_gatts_notify_custom(s_conn_handle, s_notify_val_handle, om);
+    int rc = ble_gatts_notify_custom(s_conn_handle, s_notify_handle, om);
     if (rc != 0) {
         ESP_LOGW(TAG, "notify 失败 rc=%d", rc);
         os_mbuf_free_chain(om);
