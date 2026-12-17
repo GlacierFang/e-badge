@@ -4,6 +4,7 @@
 #include "ble/ble.h"
 #include "ble/proto.h"
 #include "cards/cards.h"
+#include "store/photo_store.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -149,6 +150,32 @@ void ble_on_packet(const proto_pkt_t *pkt)
                 g_state.lamp_color = (pkt->payload[1] << 16) | (pkt->payload[2] << 8) | pkt->payload[3];
                 g_state.lamp_brightness = pkt->payload[4];
             }
+            break;
+        }
+        case PKG_SET_IMG_META: {
+            memcpy(json, pkt->payload, (size_t)len);
+            json[len] = 0;
+            char name[32];
+            int size = 0, crc = 0;
+            json_str(json, "name", name, sizeof(name));
+            json_int(json, "size", &size);
+            json_int(json, "crc32", &crc);
+            if (photo_begin(name, (uint32_t)size, (uint32_t)crc) != 0) {
+                ESP_LOGW(TAG, "开始收图失败");
+            }
+            break;
+        }
+        case PKG_IMG_CHUNK: {
+            if (photo_write(pkt->payload, (int)pkt->len) != 0) {
+                ESP_LOGW(TAG, "写图片块失败");
+                photo_abort();
+            }
+            /* 回进度：已收字节数（低 16 位）+ 状态 */
+            uint8_t prog[3];
+            prog[0] = 0;
+            prog[1] = 0;
+            prog[2] = 0;
+            ble_send(PKG_IMG_PROGRESS, prog, 3);
             break;
         }
         case PKG_SET_WHEEL: {

@@ -23,3 +23,12 @@
 ## 本项目自有素材
 
 - 天气图标、状态图标、木鱼图形、App 图标与卡片缩略：自绘，版权归本项目。
+
+## TJpgDec (ChaN)
+
+- **用途**：JPG 流式解码（固件端图库把 LittleFS 里的 JPG 解到帧缓冲）
+- **来源**：https://github.com/RT-Thread-packages/TJpgDec （vendor 在 firmware/src/gfx/tjdec/）
+  - 原始作者：ChaN（TJpgDec, BSD 3-Clause）
+  - 许可证文件：firmware/src/gfx/tjdec/LICENSE
+- **修改**：把 RT-Thread 的 rtthread.h 换成 tjpgd_config.h（输出 RGB565、输入缓冲 512B、1:1）。
+- 输出是**原生小端 RGB565**，与固件帧缓冲一致，**不需要换字节序**。

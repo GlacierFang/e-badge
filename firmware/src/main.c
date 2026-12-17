@@ -17,6 +17,7 @@
 #include "hal/gc9a01.h"
 #include "ui/input.h"
 #include "wifi/wifi.h"
+#include "store/photo_store.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -69,6 +70,7 @@ void app_main(void)
     input_init();
     ble_init();
     wifi_init();
+    photo_store_init();
 
     s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
 

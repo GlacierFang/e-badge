@@ -3,6 +3,8 @@
 #include "gfx/gfx.h"
 #include "hal/board.h"
 #include "hal/gc9a01.h"
+#include "gfx/jpg_draw.h"
+#include "store/photo_store.h"
 
 #include <esp_timer.h>
 #include <math.h>
@@ -31,6 +33,7 @@ static uint32_t s_merit_at = 0;     /* 木鱼回弹动画 */
 static uint32_t s_wheel_at = 0;     /* 转盘旋转 */
 static int      s_wheel_idx = 0;
 static uint32_t s_gallery_at = 0;
+static int      s_photo_idx = 0;
 static uint32_t s_last_tick = 0;
 
 /* 天气码 -> 素材名 */
@@ -58,16 +61,30 @@ static const char *weather_asset(int code)
 /* ---------------- 0 图库 ---------------- */
 static void gallery_render(void)
 {
-    /* 照片在 App 端已裁成圆形 -> 设备上铺满整个圆屏（真照片解码在 M3） */
+    /* 照片在 App 端已裁成圆形 -> 设备上铺满整个圆屏 */
+    int n = photo_count();
+    if (n > 0) {
+        const char *name = photo_name(s_photo_idx % n);
+        if (name && jpg_draw_file(name) == 0) return;
+    }
+    /* 还没有照片：用卡片图标占位 */
     gfx_draw_res("card_gallery", 24, 24, 4);
     gfx_text_ascii_center(214, "JPG 240x240", &font_6x12, gfx_pal_muted());
 }
 static void gallery_tick(uint32_t now)
 {
     uint32_t iv = (uint32_t)(g_state.gallery_interval > 0 ? g_state.gallery_interval : 15) * 1000;
-    if (now - s_gallery_at >= iv) s_gallery_at = now;
+    if (now - s_gallery_at >= iv) {
+        s_gallery_at = now;
+        int n = photo_count();
+        if (n > 0) s_photo_idx = (s_photo_idx + 1) % n;
+    }
 }
-static void gallery_click(void) { s_gallery_at = 0; }
+static void gallery_click(void) {
+    s_gallery_at = 0;
+    int n = photo_count();
+    if (n > 0) s_photo_idx = (s_photo_idx + 1) % n;
+}
 
 /* ---------------- 1 时钟 ---------------- */
 static void clock_render(void)
