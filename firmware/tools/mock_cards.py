@@ -221,7 +221,7 @@ def card_clock(c):
     c.arc(CENTER[0], CENTER[1], 100, 200, 288, 3, ACCENT)
     c.text_center(96, "16:20", "3216", FG)
     c.text_cjk_center(146, "十二月十七", MUTED)
-    c.text_center(170, "THU 12-17", "1608", MUTED)
+    c.text_cjk_center(170, "周四", MUTED)
 
 
 def card_weather(c):
