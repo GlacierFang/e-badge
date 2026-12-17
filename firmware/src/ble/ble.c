@@ -112,6 +112,18 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
     { 0 },
 };
 
+
+/* HELLO：固件版本、当前卡、支持的卡位图 —— App 用它动态生成宫格 */
+static void send_hello(void)
+{
+    char json[192];
+    snprintf(json, sizeof(json),
+             "{"fw":"0.1.0","proto":1,"card":%d,"name":"E-Badge","
+             ""supportedMask":%d,"enabledMask":%d}",
+             0, 0x7FF, 0x7FF);
+    ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
+}
+
 /* ---------------- GAP 事件 ---------------- */
 static void start_adv(void);
 
@@ -142,6 +154,7 @@ static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
             if (event->subscribe.attr_handle) {
                 s_notify_val_handle = event->subscribe.attr_handle;
                 ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_val_handle);
+                send_hello();   /* App 靠这个包知道设备支持哪些卡 */
             }
             break;
         case BLE_GAP_EVENT_MTU:
