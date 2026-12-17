@@ -5,8 +5,12 @@
  *   菜单  ：单击=下一项 · 双击=上一项 · 长按=确认进入
  *   互动卡：单击=核心动作 · 双击=回菜单
  *
- * 空闲降亮：无操作超过 idle_sec -> 切暗色板（类似息屏待机）
+ * 空闲降亮：无操作超过 app_idle_sec() -> 切暗色板（类似息屏待机）
+ * 蓝牙未配对时：屏幕上显示 6 位配对码，用户在 App 里输入
  */
+#include "app/app.h"
+#include "ble/ble.h"
+#include "ble/proto.h"
 #include "cards/cards.h"
 #include "gfx/gfx.h"
 #include "hal/board.h"
@@ -20,15 +24,11 @@
 
 static const char *TAG = "ebadge";
 
-#define IDLE_SEC_DEFAULT 60
-#define IDLE_SEC_MAX     600
-
 static int s_card = 0;             /* 当前卡 */
 static int s_menu_sel = 0;          /* 菜单选中项 */
 static int s_screen_off = 0;        /* 熄屏 */
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
-static int s_idle_sec = IDLE_SEC_DEFAULT;
 
 static void enter_menu(void)
 {
@@ -42,15 +42,33 @@ static void exit_menu(int to_card)
     s_card = to_card;
 }
 
+/* app.c 通过它切卡 */
+void ui_set_card(int card_id)
+{
+    exit_menu(card_id);
+    ESP_LOGI(TAG, "切到卡 %d", card_id);
+}
+
+/* 未配对时显示配对码 */
+static void draw_pairing(void)
+{
+    gfx_fill_rect(0, 60, GFX_W, 120, gfx_color(0x0A, 0x0C, 0x11));
+    gfx_text_cjk_center(76, "配对码", gfx_pal_muted());
+    gfx_text_ascii_center(104, ble_pin(), &font_16x32, gfx_pal_accent());
+    gfx_text_cjk_center(150, "在 App 中输入", gfx_pal_muted());
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "电子吧唧 E-Badge 启动");
     gfx_init();
     lcd_init();
     cards_init();
+    app_init();
     input_init();
+    ble_init();
 
-    s_last_input = esp_timer_get_time() / 1000;
+    s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
 
     while (true) {
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
@@ -60,17 +78,19 @@ void app_main(void)
         if (ev != EV_NONE) {
             s_last_input = now;
             if (s_screen_off) {
-                /* 熄屏时任意键先唤醒 */
                 lcd_wake();
                 s_screen_off = 0;
                 gfx_set_dim(0);
                 continue;
             }
+            /* 按键事件上报给 App */
+            uint8_t e = (ev == EV_CLICK) ? 1 : (ev == EV_DOUBLE ? 2 : 3);
+            ble_send(PKG_BUTTON, &e, 1);
+
             switch (ev) {
                 case EV_LONG:
                     if (menu_is_open()) {
-                        /* 菜单里长按 = 确认进入当前项 */
-                        exit_menu(s_menu_sel);
+                        exit_menu(s_menu_sel);   /* 菜单里长按 = 确认进入 */
                     } else {
                         lcd_sleep();
                         s_screen_off = 1;
@@ -79,6 +99,8 @@ void app_main(void)
                 case EV_CLICK:
                     if (menu_is_open()) {
                         s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
+                    } else if (g_cards[s_card].click) {
+                        g_cards[s_card].click();
                     } else {
                         enter_menu();
                     }
@@ -88,6 +110,8 @@ void app_main(void)
                         s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
                     } else if (g_cards[s_card].dbl) {
                         g_cards[s_card].dbl();
+                    } else {
+                        enter_menu();
                     }
                     break;
                 default:
@@ -96,7 +120,8 @@ void app_main(void)
         }
 
         /* ---- 空闲降亮 ---- */
-        if (!s_screen_off && s_idle_sec > 0 && (now - s_last_input) > (uint32_t)s_idle_sec) {
+        int idle = app_idle_sec();
+        if (!s_screen_off && idle > 0 && (now - s_last_input) > (uint32_t)idle) {
             if (!gfx_dim()) {
                 gfx_set_dim(1);
                 ESP_LOGI(TAG, "空闲 -> 降亮待机");
@@ -107,13 +132,15 @@ void app_main(void)
 
         /* ---- 定时推进 ---- */
         cards_tick(now);
+        ble_tick(now);
 
-        /* ---- 渲染（10fps 足够，省电） ---- */
+        /* ---- 渲染（10fps，省电） ---- */
         if (now - s_last_render >= 100) {
             s_last_render = now;
             if (!s_screen_off) {
                 cards_render(s_card);
                 if (menu_is_open()) menu_render(s_menu_sel, CARD_COUNT);
+                if (ble_connected() && !ble_authed()) draw_pairing();
                 gfx_flush();
             }
         }

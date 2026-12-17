@@ -138,11 +138,12 @@ static void woodfish_click(void)
 }
 
 /* ---------------- 5 动态转盘 ---------------- */
-static const char *wheel_names[] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
-#define WHEEL_N 5
+static const char *wheel_names[8] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
+static int wheel_count = 5;
+#define WHEEL_MAX 8
 static void wheel_render(void)
 {
-    for (int k = 0; k < WHEEL_N; k++) {
+    for (int k = 0; k < wheel_count; k++) {
         uint16_t c;
         switch (k) {
             case 0: c = gfx_color(0xFF, 0x6B, 0x6B); break;
@@ -151,8 +152,8 @@ static void wheel_render(void)
             case 3: c = gfx_color(0x60, 0xA5, 0xFA); break;
             default: c = gfx_color(0xF4, 0x72, 0xB6); break;
         }
-        float a0 = -90.0f + 360.0f * k / WHEEL_N + 2.0f;
-        float a1 = -90.0f + 360.0f * (k + 1) / WHEEL_N - 2.0f;
+        float a0 = -90.0f + 360.0f * k / wheel_count + 2.0f;
+        float a1 = -90.0f + 360.0f * (k + 1) / wheel_count - 2.0f;
         for (float deg = a0; deg <= a1; deg += 0.8f) {
             float rad = deg * 0.0174532925f;
             int x = 120 + (int)(78 * cosf(rad));
@@ -167,7 +168,7 @@ static void wheel_render(void)
     gfx_line(120, 120, 120, 42, gfx_pal_fg(), 3);
     gfx_fill_rect(116, 34, 8, 8, gfx_pal_accent());
 
-    for (int k = 0; k < WHEEL_N; k++) {
+    for (int k = 0; k < wheel_count; k++) {
         float deg = -90.0f + 360.0f * (k + 0.5f) / WHEEL_N;
         float rad = deg * 0.0174532925f;
         int cx = 120 + (int)(52 * cosf(rad));
@@ -179,7 +180,7 @@ static void wheel_render(void)
 }
 static void wheel_click(void)
 {
-    s_wheel_idx = (s_wheel_idx + 1 + 2) % WHEEL_N;   /* 随机感：位移 2 或 3 */
+    s_wheel_idx = (s_wheel_idx + 3) % (wheel_count > 0 ? wheel_count : 1);   /* 随机感：位移 2 或 3 */
     s_wheel_at = (uint32_t)(esp_timer_get_time() / 1000);
 }
 
@@ -376,6 +377,30 @@ void menu_render(int sel, int count)
     char pos[40];
     snprintf(pos, sizeof(pos), "%d/%d", sel + 1, count);
     gfx_text_ascii_center(198, pos, &font_6x12, gfx_pal_muted());
+}
+
+
+/* 从 JSON 数组里取转盘选项（形如 ["火锅","鸡腿",...]） */
+void cards_set_wheel_json(const char *json)
+{
+    const char *p = strchr(json, '[');
+    if (!p) return;
+    p++;
+    int n = 0;
+    while (*p && n < WHEEL_MAX) {
+        while (*p == ' ' || *p == ',') p++;
+        if (*p != '"') break;
+        p++;
+        int i = 0;
+        while (*p && *p != '"' && i < 15) {
+            wheel_names[n][i++] = *p++;
+        }
+        wheel_names[n][i] = 0;
+        while (*p && *p != '"') p++;
+        if (*p == '"') p++;
+        n++;
+    }
+    if (n > 0) wheel_count = n;
 }
 
 void cards_init(void)

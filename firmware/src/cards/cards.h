@@ -47,6 +47,7 @@ typedef struct {
 extern app_state_t g_state;
 
 void cards_init(void);
+void cards_set_wheel_json(const char *json);
 void cards_tick(uint32_t now_ms);
 void cards_render(int card_id);
 
