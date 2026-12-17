@@ -16,6 +16,7 @@
 #include "hal/board.h"
 #include "hal/gc9a01.h"
 #include "ui/input.h"
+#include "wifi/wifi.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -67,6 +68,7 @@ void app_main(void)
     app_init();
     input_init();
     ble_init();
+    wifi_init();
 
     s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
 
@@ -133,6 +135,7 @@ void app_main(void)
         /* ---- 定时推进 ---- */
         cards_tick(now);
         ble_tick(now);
+        wifi_tick(now);
 
         /* ---- 渲染（10fps，省电） ---- */
         if (now - s_last_render >= 100) {

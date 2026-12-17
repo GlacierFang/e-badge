@@ -1,52 +1,44 @@
 #include "ble.h"
 #include "cards/cards.h"
 
-#include "esp_bluedroid.h"
-#include "esp_gap_ble_api.h"
-#include "esp_gatts_api.h"
 #include "esp_log.h"
 #include "esp_random.h"
-#include "nvs_flash.h"
+#include "esp_nimble_hci.h"
+#include "host/ble_gatt.h"
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
 #include "nvs.h"
+#include "nvs_flash.h"
+
 #include <stdio.h>
 #include <string.h>
 
 static const char *TAG = "ble";
 
-/* 我们的 128 位 UUID：fe60/fe61/fe62 */
-static const uint8_t UUID_SVC[16] = {
-    0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
-    0x00, 0x00, 0x60, 0xfe, 0x00, 0x00, 0x00, 0x00,
-};
-static const uint8_t UUID_WRITE[16] = {
-    0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
-    0x00, 0x00, 0x61, 0xfe, 0x00, 0x00, 0x00, 0x00,
-};
-static const uint8_t UUID_NOTIFY[16] = {
-    0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
-    0x00, 0x00, 0x62, 0xfe, 0x00, 0x00, 0x00, 0x00,
-};
+static const ble_uuid128_t UUID_SVC =
+    BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
+                     0x00, 0x00, 0x60, 0xfe, 0x00, 0x00, 0x00, 0x00);
+static const ble_uuid128_t UUID_WRITE =
+    BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
+                     0x00, 0x00, 0x61, 0xfe, 0x00, 0x00, 0x00, 0x00);
+static const ble_uuid128_t UUID_NOTIFY =
+    BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
+                     0x00, 0x00, 0x62, 0xfe, 0x00, 0x00, 0x00, 0x00);
 
-static uint16_t s_service_handle;
-static uint16_t s_write_handle;
-static uint16_t s_notify_handle;
-static uint16_t s_conn_id;
-
+static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static uint16_t s_write_val_handle;
+static uint16_t s_notify_val_handle;
 static int  s_connected = 0;
 static int  s_authed = 0;
-static uint16_t s_tx_seq = 0;
 static char s_pin[8];
 static uint32_t s_last_hb = 0;
 
-static esp_ble_gatts_cb s_gatts_cb;
-static esp_gap_ble_api_event_t s_gap_event;
-
-/* ---------------- PIN ---------------- */
 static void load_pin(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "nvs init failed: %s", esp_err_to_name(err));
         snprintf(s_pin, sizeof(s_pin), "%06u", (unsigned)(esp_random() % 1000000));
         return;
     }
@@ -65,161 +57,157 @@ static void load_pin(void)
     ESP_LOGI(TAG, "配对码 %s", s_pin);
 }
 
-/* ---------------- 发送 ---------------- */
+static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
+                         struct ble_gatt_attr *attr, struct ble_gatt_ctxt *ctxt,
+                         void *arg)
+{
+    (void)conn_handle; (void)attr; (void)arg;
+    if (attr_handle != s_write_val_handle) return 0;
+    if (ctxt->op == BLE_GATT_WRITE_REQ || ctxt->op == BLE_GATT_WRITE_CMD) {
+        proto_pkt_t pkt;
+        int rc = proto_decode(ctxt->data, cxt->data_len, &pkt);
+        if (rc != 0) {
+            ESP_LOGW(TAG, "包解析失败 rc=%d", rc);
+            return 0;
+        }
+        if (!s_authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
+            uint8_t r = 0x02;
+            ble_send(PKG_AUTH_RESULT, &r, 1);
+            ESP_LOGW(TAG, "未认证，丢弃 type=0x%02X", pkt.type);
+            return 0;
+        }
+        ble_on_packet(&pkt);
+    }
+    return 0;
+}
+
+static int gatt_notify_cb(uint16_t conn_handle, uint16_t attr_handle,
+                          struct ble_gatt_attr *attr, struct ble_gatt_ctxt *ctxt,
+                          void *arg)
+{
+    (void)conn_handle; (void)attr_handle; (void)attr; (void)ctxt; (void)arg;
+    return 0;
+}
+
+static const struct ble_gatt_svc_def GATT_SVCS[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &UUID_SVC.u,
+        .characteristics = (struct ble_gatt_chr_def[]) {
+            {
+                .uuid = &UUID_WRITE.u,
+                .access_cb = gatt_write_cb,
+                .val = { .len = 0 },
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+            },
+            {
+                .uuid = &UUID_NOTIFY.u,
+                .access_cb = gatt_notify_cb,
+                .val = { .len = 0 },
+                .flags = BLE_GATT_CHR_F_NOTIFY,
+            },
+            { 0 },
+        },
+    },
+    { 0 },
+};
+
+static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
+{
+    (void)arg;
+    switch (event->event) {
+        case BLE_GAP_EVENT_CONNECT:
+            if (event->connect.status == 0) {
+                s_conn_handle = event->connect.conn_handle;
+                s_connected = 1;
+                s_authed = 0;
+                ESP_LOGI(TAG, "已连接");
+            } else {
+                s_connected = 0;
+                esp_ble_gap_adv_start();
+            }
+            break;
+        case BLE_GAP_EVENT_DISCONNECT:
+            s_connected = 0;
+            s_authed = 0;
+            s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+            ESP_LOGI(TAG, "已断开");
+            esp_ble_gap_adv_start();
+            break;
+        case BLE_GAP_EVENT_SUBSCRIBE:
+            if (event->subscribe.attr_handle == s_notify_val_handle) {
+                ESP_LOGI(TAG, "App 订阅了通知");
+            }
+            break;
+        case BLE_GAP_EVENT_MTU:
+            ESP_LOGI(TAG, "MTU = %d", event->mtu.value);
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
+static void ble_on_sync(void)
+{
+    int rc = ble_hs_util_ensure_addr(0);
+    if (rc != 0) { ESP_LOGE(TAG, "ensure_addr rc=%d", rc); return; }
+    rc = ble_hs_util_ensure_id_addr();
+    if (rc != 0) { ESP_LOGE(TAG, "ensure_id_addr rc=%d", rc); return; }
+    rc = ble_gatts_count_cfg(GATT_SVCS);
+    if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
+    rc = ble_gatts_add_svcs(GATT_SVCS);
+    if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
+    rc = ble_gatts_start();
+    if (rc != 0) { ESP_LOGE(TAG, "gatts_start rc=%d", rc); return; }
+    if (ble_gatts_find_chr_idx(GATT_SVCS, 0, &UUID_WRITE.u, &s_write_val_handle) != 0) {
+        ESP_LOGE(TAG, "找不到写特征");
+    }
+    if (ble_gatts_find_chr_idx(GATT_SVCS, 0, &UUID_NOTIFY.u, &s_notify_val_handle) != 0) {
+        ESP_LOGE(TAG, "找不到通知特征");
+    }
+    esp_ble_gap_adv_start();
+}
+
+static void ble_host_task(void *param)
+{
+    (void)param;
+    nimble_port_run();
+    ESP_LOGE(TAG, "nimble_port_run 退出");
+}
+
+void ble_init(void)
+{
+    load_pin();
+
+    ESP_ERROR_CHECK(esp_nimble_hci_init());
+
+    ble_hs_cfg.gatts_register_cb = gatt_event_handler;
+    ble_hs_cfg.sync_cb = ble_on_sync;
+    ble_hs_cfg.reset_cb = NULL;
+
+    nimble_port_init();
+    ble_gatts_device_name_set("E-Badge");
+
+    nimble_port_freertos_init(ble_host_task, NULL);
+    nimble_port_freertos_sched_enable();
+}
+
 int ble_send(uint8_t type, const uint8_t *payload, int len)
 {
     if (!s_connected) return -1;
     uint8_t buf[PROTO_HDR_LEN + 256];
     int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
     if (n < 0) return -1;
-    esp_ble_gatts_send_indicate(s_conn_id, s_notify_handle, n, buf, false);
-    return n;
-}
-
-static void send_hello(void)
-{
-    char json[192];
-    snprintf(json, sizeof(json),
-             "{\"fw\":\"0.1.0\",\"proto\":1,\"card\":%d,\"name\":\"E-Badge\","
-             "\"supportedMask\":%d,\"enabledMask\":%d}",
-             0, 0x7FF, 0x7FF);
-    ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
-}
-
-/* ---------------- 写特征回调 ---------------- */
-static void gatt_write_event(uint8_t type, void *data, uint16_t len)
-{
-    proto_pkt_t pkt;
-    int rc = proto_decode((const uint8_t *)data, len, &pkt);
+    struct os_mbuf *om = os_mbuf_from_flat_data(buf, (uint16_t)n);
+    if (!om) return -1;
+    int rc = ble_gatts_notify_custom(s_conn_handle, s_notify_val_handle, om);
     if (rc != 0) {
-        ESP_LOGW(TAG, "包解析失败 rc=%d len=%u", rc, len);
-        return;
+        ESP_LOGW(TAG, "notify 失败 rc=%d", rc);
+        os_mbuf_free_chain(om);
+        return -1;
     }
-    if (!s_authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
-        uint8_t r = 0x02;   /* 未认证 */
-        ble_send(PKG_AUTH_RESULT, &r, 1);
-        ESP_LOGW(TAG, "未认证，丢弃 type=0x%02X", pkt.type);
-        return;
-    }
-    ble_on_packet(&pkt);
-}
-
-/* ---------------- GATTS 事件 ---------------- */
-static void gatts_event_handler(struct esp_gatts_esp_event *e, void *arg)
-{
-    (void)arg;
-    switch (e->esp_gatts_cb_event) {
-        case ESP_GATTS_REG_EVT:
-            break;
-        case ESP_GATTS_WRITE_EVT: {
-            esp_gatts_write_evt_t *w = (esp_gatts_write_evt_t *)e;
-            if (w->handle == s_write_handle) {
-                gatt_write_event(w->type, w->write.blob, w->write.len);
-            }
-            break;
-        }
-        case ESP_GATTS_CONF_EVT: {
-            esp_gatts_conf_evt_t *c = (esp_gatts_conf_evt_t *)e;
-            if (c->conf == ESP_GATTS_CONF_EVT_CONN_REG) {
-                s_conn_id = c->conn_id;
-                s_connected = 1;
-                s_authed = 0;      /* 新连接要重新认证 */
-                ESP_LOGI(TAG, "已连接");
-                send_hello();
-            } else if (c->conf == ESP_GATTS_CONF_EVT_DISCONN) {
-                s_connected = 0;
-                s_authed = 0;
-                ESP_LOGI(TAG, "已断开");
-            }
-            break;
-        }
-        default:
-            break;
-    }
-}
-
-/* ---------------- GAP 事件 ---------------- */
-static void gap_event_handler(esp_gap_ble_api_event_t *e, void *arg)
-{
-    (void)arg;
-    switch (e->event) {
-        case ESP_GAP_BLE_ADV_START: {
-            esp_ble_adv_data_t adv;
-            memset(&adv, 0, sizeof(adv));
-            adv.flags = ESP_BLE_ADV_FLAG_USE | ESP_BLE_ADV_FLAG_LEGACY_NAME;
-            uint8_t name[] = "E-Badge";
-            adv.name = name;
-            adv.name_len = sizeof(name) - 1;
-            adv.service_data_size = 16;
-            adv.service_data = (uint8_t *)UUID_SVC;
-            esp_ble_gap_config_adv_data_raw(&adv);
-            break;
-        }
-        case ESP_GAP_BLE_ADV_START: {
-            esp_ble_adv_params_t params;
-            memset(&params, 0, sizeof(params));
-            params.adv_mode = ESP_BLE_ADV_MODE_ADV_OR_DISCONNECT;
-            params.adv_data_present = ESP_BLE_ADV_DATA_PRESENT;
-            params.adv_data_privacy = 0;
-            params.adv_intv_min = 40;
-            params.adv_intv_max = 60;
-            params.adv_period_min = 0;
-            params.adv_period_max = 0;
-            esp_ble_gap_start_adv(&params);
-            break;
-        }
-        case ESP_GAP_BLE_ADV_END:
-            break;
-        case ESP_GAP_BLE_NGAP_ADV_REPORT: {
-            /* 不做扫描过滤，先看能不能连上 */
-            break;
-        }
-        case ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT:
-            esp_ble_gap_start_advertising();
-            break;
-        default:
-            break;
-    }
-}
-
-/* ---------------- 对外 ---------------- */
-void ble_init(void)
-{
-    load_pin();
-
-    ESP_ERROR_CHECK(esp_bluedroid_init());
-    ESP_ERROR_CHECK(esp_bluedroid_enable());
-    s_gap_event = (esp_gap_ble_api_event_t)gap_event_handler;
-    ESP_ERROR_CHECK(esp_ble_gap_register_callback(&s_gap_event));
-
-    s_gatts_cb.gatts_cb = gatts_event_handler;
-    ESP_ERROR_CHECK(esp_ble_gatts_register_callback(&s_gatts_cb));
-
-    esp_gatt_service_t svc = {
-        .uuid = { .len = 16, .uuid = UUID_SVC },
-        .primary_service = true,
-    };
-    ESP_ERROR_CHECK(esp_ble_gatts_create_service(svc, 4, &s_service_handle));
-
-    /* 写特征 */
-    esp_gatt_char_t wc = {
-        .uuid = { .len = 16, .uuid = UUID_WRITE },
-        .property = ESP_GATT_CHAR_PROP_BIT_WRITE | ESP_GATT_CHAR_PROP_BIT_WRITE_NO_RSP,
-        .value = { .len = 0 },
-        .perm = ESP_GATT_PERM_WRITE,
-    };
-    ESP_ERROR_CHECK(esp_ble_gatts_add_char(s_service_handle, &wc, &s_write_handle));
-
-    /* 通知特征 */
-    esp_gatt_char_t nc = {
-        .uuid = { .len = 16, .uuid = UUID_NOTIFY },
-        .property = ESP_GATT_CHAR_PROP_BIT_NOTIFY,
-        .value = { .len = 0 },
-        .perm = ESP_GATT_PERM_READ,
-    };
-    ESP_ERROR_CHECK(esp_ble_gatts_add_char(s_service_handle, &nc, &s_notify_handle));
-
-    ESP_ERROR_CHECK(esp_ble_gatts_start_service(s_service_handle));
+    return n;
 }
 
 int ble_connected(void) { return s_connected; }
@@ -232,8 +220,6 @@ void ble_tick(uint32_t now_ms)
     if (!s_connected) return;
     if (now_ms - s_last_hb < 5000) return;
     s_last_hb = now_ms;
-    uint8_t hb[3];
-    hb[0] = 87;                                   /* 电量（占位） */
-    hb[1] = 200; hb[2] = 0;                       /* 剩余空间 KB（占位） */
+    uint8_t hb[3] = { 87, 200, 0 };
     ble_send(PKG_HEARTBEAT, hb, 3);
 }

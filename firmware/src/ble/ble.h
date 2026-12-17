@@ -15,6 +15,7 @@
 #include "ble/proto.h"
 
 void ble_init(void);
+void ble_set_authed(int on);
 int  ble_connected(void);
 int  ble_authed(void);
 void ble_set_authed(int on);
