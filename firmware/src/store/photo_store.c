@@ -1,6 +1,6 @@
 #include "photo_store.h"
 
-#include "esp_vfs_fatfs.h"
+#include "esp_vfs_fat.h"
 #include "esp_log.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -11,7 +11,7 @@ static const char *TAG = "photos";
 #define MOUNT_POINT "/spiflash"
 
 static int  s_count = 0;
-static FATFS *s_fatfs = NULL;
+static wl_handle_t s_wl = WL_INVALID_HANDLE;
 static char s_names[PHOTO_MAX][32];
 static FILE *s_fp = NULL;
 static char s_tmp[40];
@@ -51,18 +51,12 @@ static void scan_dir(void)
 
 int photo_store_init(void)
 {
-    esp_vfs_fatfs_config_t conf = {
-        .max_files = 4,
+    esp_vfs_fat_mount_config_t conf = {
         .format_if_mount_failed = true,
+        .max_files = 4,
         .allocation_unit_size = 16 * 1024,
     };
-    esp_err_t err = esp_vfs_fatfs_register("storage", &conf, &s_fatfs,
-                                           ESP_FATFS_LFN_MAX, ESP_FATFS_MAX_PAGES,
-                                           MOUNT_POINT, 1);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "LittleFS 挂载失败: %s", esp_err_to_name(err));
-        return -1;
-    }
+    esp_err_t err = esp_vfs_fat_spiflash_mount_rw_wl(MOUNT_POINT, "storage", &conf, &s_wl);
     scan_dir();
     return 0;
 }
