@@ -19,7 +19,7 @@ idf_component_register(
         esp_netif
         esp_timer
         esp_wifi
-        esp_littlefs
+        littlefs
         esp_sntp
         json
         mbedtls
