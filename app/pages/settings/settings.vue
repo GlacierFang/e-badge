@@ -1,9 +1,29 @@
 <template>
   <view class="page">
     <view class="card">
-      <view class="row between"><text>设备名</text><text class="muted">{{ deviceName || 'E-Badge' }}</text></view>
-      <view class="row between"><text>固件版本</text><text class="muted">{{ fw || '未知' }}</text></view>
-      <view class="row between"><text>协议版本</text><text class="muted">v0.1</text></view>
+      <view class="row between">
+        <text>设备名</text>
+        <text class="muted">{{ deviceName || 'E-Badge' }}</text>
+      </view>
+      <view class="row between">
+        <text>固件版本</text>
+        <text class="muted">{{ fw || '未知' }}</text>
+      </view>
+      <view class="row between">
+        <text>协议版本</text>
+        <text class="muted">v0.1</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="row between">
+        <text>空闲降亮</text>
+        <view class="row">
+          <text v-for="o in idles" :key="o.v" class="chip" :class="{ on: idle === o.v }"
+                @click="pickIdle(o.v)">{{ o.name }}</text>
+        </view>
+      </view>
+      <text class="muted">无操作超过这个时间，屏幕切到暗色待机（时钟仍在走）。长按按键是彻底熄屏。</text>
     </view>
 
     <view class="card">
@@ -30,12 +50,19 @@
 </template>
 
 <script>
-import { state, send, onPacket } from '../../utils/ble.js'
-import { setWifi } from '../../utils/protocol.js'
+import { send, onPacket } from '../../utils/ble.js'
+import { setWifi, setIdle } from '../../utils/protocol.js'
 
 export default {
   data() {
-    return { deviceName: '', fw: '', ssid: '', pwd: '', showLog: false, logs: [] }
+    return {
+      deviceName: '', fw: '', ssid: '', pwd: '', showLog: false, logs: [],
+      idle: 60,
+      idles: [
+        { name: '30秒', v: 30 }, { name: '1分', v: 60 },
+        { name: '3分', v: 180 }, { name: '永不', v: 0 },
+      ],
+    }
   },
   created() {
     onPacket(pkt => {
@@ -44,8 +71,12 @@ export default {
     })
   },
   methods: {
+    pickIdle(v) {
+      this.idle = v
+      send(setIdle(v)).catch(() => {})
+    },
     saveWifi() {
-      send(setWifi({ ssid: this.ssid, pwd: this.pwd, tzOffsetMin: new Date().getTimezoneOffset() * -1 }))
+      send(setWifi({ ssid: this.ssid, pwd: this.pwd, lat: 399042, lon: 1164074, refreshSec: 1800 }))
         .then(() => uni.showToast({ title: '已下发', icon: 'none' }))
         .catch(e => uni.showToast({ title: e.message, icon: 'none' }))
     },
@@ -58,4 +89,9 @@ export default {
 .card { margin-bottom: 16px; }
 .inp { border-bottom: 1px solid #333B4A; padding: 10px 0; margin: 12px 0; }
 .log { display: block; font-size: 11px; color: #8A94A6; }
+.chip {
+  padding: 4px 10px; margin-left: 8px; border-radius: 12px;
+  background: #232936; color: #8A94A6; font-size: 12px;
+}
+.chip.on { background: #FFC24B; color: #1A1206; }
 </style>

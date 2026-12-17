@@ -1,7 +1,7 @@
 <template>
   <view class="page">
     <view class="row between card">
-      <text>轮播间隔</text>
+      <text>图片切换间隔</text>
       <slider :value="interval" :min="5" :max="300" @change="onInterval" style="flex:1;margin-left:16px" />
       <text class="accent">{{ interval }}s</text>
     </view>
@@ -16,15 +16,18 @@
     </view>
 
     <view class="card muted tip">
-      长按图片可删除。圆形遮罩在裁剪页完成，压缩到 15~30KB 再下发。
+      照片在手机端就裁成圆形，设备上铺满整块圆屏。单击设备可手动切下一张。
     </view>
   </view>
 </template>
 
 <script>
+import { send } from '../../utils/ble.js'
+import { setCardsMask } from '../../utils/protocol.js'
+
 export default {
   data() {
-    return { interval: 15, photos: [] }
+    return { interval: 15, photos: [], mask: 0b000011111 }
   },
   methods: {
     pick() {
@@ -32,6 +35,8 @@ export default {
     },
     onInterval(e) {
       this.interval = e.detail.value
+      // 间隔随 SET_CARDS_MASK 一起下发（协议里那个 u16 就是图库图片切换间隔）
+      send(setCardsMask(this.mask, this.interval)).catch(() => {})
     },
     remove(p, i) {
       uni.showModal({

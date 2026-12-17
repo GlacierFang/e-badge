@@ -109,7 +109,7 @@ def gen_index(files):
         "#include <stdint.h>",
         "",
     ]
-    for cat, _d, _t in FIRMWARE_DIRS:
+    for _dir, cat, _title in FIRMWARE_DIRS:
         lines.append("#include \"res_%s.h\"" % cat)
     lines.append("")
     lines.append("typedef struct {")

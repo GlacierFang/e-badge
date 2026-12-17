@@ -6,11 +6,11 @@
 #define RES_IMAGES_H
 #include <stdint.h>
 
-#include "res_assets/icons/weather.h"
-#include "res_assets/icons/card.h"
-#include "res_assets/icons/key.h"
-#include "res_assets/icons/ui.h"
-#include "res_assets/bitmaps.h"
+#include "res_weather.h"
+#include "res_card.h"
+#include "res_key.h"
+#include "res_ui.h"
+#include "res_bitmap.h"
 
 typedef struct {
     const char *name;

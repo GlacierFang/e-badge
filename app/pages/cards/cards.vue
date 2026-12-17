@@ -6,7 +6,7 @@
       <checkbox-group @change="onMask">
         <view v-for="c in cards" :key="c.id" class="row item">
           <label class="row">
-            <checkbox :value="c.id" :value="c.id" :checked="mask & (1 << c.id)" />
+            <checkbox :value="c.id" :checked="mask & (1 << c.id)" />
             <text style="margin-left:8px">{{ c.name }}</text>
           </label>
         </view>
@@ -33,30 +33,47 @@
 
     <!-- 氛围灯 -->
     <view class="card">
-      <text>氛围灯</text>
+      <text>氛围灯 / 应援灯</text>
+      <view class="row effects">
+        <text v-for="(e, i) in effects" :key="i" class="chip"
+              :class="{ on: effect === i }" @click="pickEffect(i)">{{ e.name }}</text>
+      </view>
       <view class="row swatches">
-        <view v-for="c in colors" :key="c" class="sw" :style="{ background: c }" @click="setColor(c)"></view>
+        <view v-for="c in colors" :key="c" class="sw" :style="{ background: c }" @click="pickColor(c)"></view>
+      </view>
+      <view class="row between">
+        <text class="muted">亮度</text>
+        <slider :value="brightness" :min="10" :max="100" style="flex:1;margin-left:12px"
+                @change="onBrightness" />
+        <text class="accent">{{ brightness }}</text>
       </view>
     </view>
   </view>
 </template>
 
 <script>
-import { setCardsMask, setWheel } from '../../utils/protocol.js'
-import { send, state } from '../../utils/ble.js'
+import { setCardsMask, setWheel, setLamp } from '../../utils/protocol.js'
+import { send } from '../../utils/ble.js'
 
 export default {
   data() {
     return {
       mask: 0b000011111,
-      merit: 0,
+      merit: 1024,
       wheel: ['今天吃火锅', '加个鸡腿', '再来一次'],
+      effect: 1,
       color: '#FFC24B',
-      colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF'],
+      brightness: 80,
+      effects: [
+        { name: '纯色', v: 0 }, { name: '呼吸', v: 1 }, { name: '跑马', v: 2 },
+        { name: '渐变', v: 3 }, { name: '彩虹', v: 4 }, { name: '脉冲', v: 5 },
+      ],
+      colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF', '#FF6B6B'],
       cards: [
         { id: 0, name: '图库' }, { id: 1, name: '时钟' }, { id: 2, name: '天气' },
         { id: 3, name: '二维码' }, { id: 4, name: '木鱼' }, { id: 5, name: '转盘' },
         { id: 6, name: '氛围灯' }, { id: 7, name: '遥控器' }, { id: 8, name: '通知' },
+        { id: 9, name: '倒计时' }, { id: 10, name: '日历' },
       ],
     }
   },
@@ -75,8 +92,21 @@ export default {
       this.wheel[i] = v
       send(setWheel(this.wheel)).catch(() => {})
     },
-    setColor(c) {
+    pickEffect(i) {
+      this.effect = i
+      this.pushLamp()
+    },
+    pickColor(c) {
       this.color = c
+      this.pushLamp()
+    },
+    onBrightness(e) {
+      this.brightness = e.detail.value
+      this.pushLamp()
+    },
+    pushLamp() {
+      const rgb = parseInt(this.color.slice(1), 16)
+      send(setLamp(this.effect, rgb, this.brightness)).catch(() => {})
     },
   },
 }
@@ -87,6 +117,12 @@ export default {
 .card { margin-bottom: 16px; }
 .item { margin-top: 10px; }
 .inp { flex: 1; border-bottom: 1px solid #333B4A; padding: 6px 0; margin-right: 12px; }
+.effects { margin-top: 12px; flex-wrap: wrap; }
+.chip {
+  padding: 6px 12px; margin: 0 8px 8px 0; border-radius: 14px;
+  background: #232936; color: #8A94A6; font-size: 13px;
+}
+.chip.on { background: #FFC24B; color: #1A1206; }
 .swatches { margin-top: 12px; }
 .sw { width: 36px; height: 36px; border-radius: 18px; margin-right: 12px; }
 </style>

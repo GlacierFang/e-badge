@@ -75,7 +75,7 @@ static void clock_render(void)
     time_t now = time(NULL);
     struct tm tmv;
     localtime_r(&now, &tmv);
-    char buf[16];
+    char buf[40];
     snprintf(buf, sizeof(buf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
 
     gfx_arc(120, 120, 100, 200, 340, 3, gfx_pal_line());
@@ -85,7 +85,7 @@ static void clock_render(void)
     gfx_text_ascii_center(96, buf, &font_16x32, gfx_pal_fg());
 
     const char *wd[] = { "日", "一", "二", "三", "四", "五", "六" };
-    char d[16];
+    char d[40];
     snprintf(d, sizeof(d), "%d月%d日", tmv.tm_mon + 1, tmv.tm_mday);
     gfx_text_cjk_center(146, d, gfx_pal_muted());
     gfx_text_cjk_center(170, wd[tmv.tm_wday % 7], gfx_pal_muted());
@@ -127,7 +127,7 @@ static void woodfish_render(void)
     }
     gfx_draw_res_scaled("bitmap_woodfish", 120, 102, pct);
     gfx_text_cjk(84, 162, "功德", gfx_pal_fg());
-    char m[16];
+    char m[40];
     snprintf(m, sizeof(m), "%d", g_state.merit);
     gfx_text_ascii(120, 164, m, &font_8x16, gfx_pal_accent());
 }
@@ -281,11 +281,11 @@ static void timer_render(void)
     int deg = (int)(-90 + 360.0 * (total - left) / total);
     if (deg > -90) gfx_arc(120, 120, 96, -90, deg, 3, gfx_pal_accent());
 
-    char buf[16];
+    char buf[40];
     snprintf(buf, sizeof(buf), "%02d:%02d", left / 60, left % 60);
     gfx_text_ascii_center(96, buf, &font_16x32, gfx_pal_fg());
     gfx_text_cjk_center(146, g_state.timer_running ? "进行中" : "待开始", gfx_pal_muted());
-    char m[16];
+    char m[40];
     snprintf(m, sizeof(m), "%d min", total / 60);
     gfx_text_ascii_center(170, m, &font_6x12, gfx_pal_muted());
 }
@@ -307,9 +307,9 @@ static void calendar_render(void)
     time_t now = time(NULL);
     struct tm tmv;
     localtime_r(&now, &tmv);
-    char buf[16];
+    char buf[40];
     snprintf(buf, sizeof(buf), "%d", tmv.tm_mday);
-    char mon[16];
+    char mon[40];
     snprintf(mon, sizeof(mon), "%d月", tmv.tm_mon + 1);
     gfx_text_cjk_center(58, mon, gfx_pal_muted());
     gfx_text_ascii_center(80, buf, &font_16x32, gfx_pal_fg());
@@ -373,7 +373,7 @@ void menu_render(int sel, int count)
     gfx_draw_res("ui_arrow_left", 0, 92, 1);
     gfx_draw_res("ui_arrow_right", 216, 92, 1);
     /* 序号 */
-    char pos[8];
+    char pos[40];
     snprintf(pos, sizeof(pos), "%d/%d", sel + 1, count);
     gfx_text_ascii_center(198, pos, &font_6x12, gfx_pal_muted());
 }

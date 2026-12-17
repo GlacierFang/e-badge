@@ -27,6 +27,8 @@ export const PKG = {
   IMG_CHUNK: 0x17,
   SET_WIFI: 0x18,
   PING: 0x19,
+  SET_LAMP: 0x1B,
+  SET_IDLE: 0x1C,
 }
 
 /* CRC16-CCITT */
@@ -122,4 +124,23 @@ export function setWifi(cfg) {
 
 export function ping() {
   return encode(PKG.PING, new Uint8Array(0))
+}
+
+/* 氛围灯：效果 + 颜色 + 亮度 */
+export function setLamp(effect, rgb, brightness) {
+  const p = new Uint8Array(5)
+  p[0] = effect & 0xff
+  p[1] = (rgb >> 16) & 0xff
+  p[2] = (rgb >> 8) & 0xff
+  p[3] = rgb & 0xff
+  p[4] = brightness & 0xff
+  return encode(PKG.SET_LAMP, p)
+}
+
+/* 空闲降亮时间（秒，0 = 永不） */
+export function setIdle(sec) {
+  const p = new Uint8Array(2)
+  p[0] = sec & 0xff
+  p[1] = (sec >> 8) & 0xff
+  return encode(PKG.SET_IDLE, p)
 }
