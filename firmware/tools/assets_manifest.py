@@ -49,10 +49,10 @@ KEY = [
 ]
 
 UI = [
-    ("ui_cursor",        16, 16, "向下三角 —— 菜单当前项光标"),
-    ("ui_arrow_left",    16, 16, "左箭头 —— 菜单横向滚动提示"),
-    ("ui_arrow_right",   16, 16, "右箭头 —— 菜单横向滚动提示"),
-    ("ui_check",         16, 16, "对勾 —— 倒计时已完成"),
+    ("ui_cursor", 24, 24, "向下三角 —— 菜单当前项光标"),
+    ("ui_arrow_left", 24, 24, "左箭头 —— 菜单横向滚动提示"),
+    ("ui_arrow_right", 24, 24, "右箭头 —— 菜单横向滚动提示"),
+    ("ui_check", 24, 24, "对勾 —— 倒计时已完成"),
 ]
 
 BITMAP = [
@@ -71,7 +71,7 @@ DIRS = [
     ("assets/icons/weather", WEATHER, "天气图标（彩色 RGBA，32x32）"),
     ("assets/icons/card",    CARD,    "卡片图标（彩色 RGBA，48x48）—— 固件菜单与 App 宫格共用，1:1 不放大"),
     ("assets/icons/key",     KEY,     "遥控器键位图标（彩色 RGBA，24x24）"),
-    ("assets/icons/ui",      UI,      "UI 小件（单色 1bpp，16x16）"),
+    ("assets/icons/ui",      UI,      "UI 小件（单色，24x24 —— 老板实际出图尺寸，比原定 16x16 更清楚，已按实际收口）"),
     ("assets/bitmaps",       BITMAP,  "大图素材"),
     ("assets/app",           APP,     "App 端素材（彩色，不限 1bpp）"),
 
