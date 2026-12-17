@@ -1,8 +1,14 @@
-/* 轻量绘图栈（无 LVGL）
+/* 轻量绘图栈（不用 LVGL）
  *
  * 一块 240x240 RGB565 帧缓冲常驻 DRAM（约 115KB），所有图元先画进帧缓冲，
- * 再整屏刷到 GC9A01。圆屏安全区规矩见 board.h：
- *   关键元素半径 <= 105px；二维码 36~204；长文本只在 Y=90~150。
+ * 再整屏刷到 GC9A01。
+ *
+ * 圆屏安全区（board.h）：关键元素半径 <= 105px；二维码落在 36..204；
+ * 长文本只在 Y=90..150。
+ *
+ * 颜色约定：屏厂初始化序列要求开反显 0x21 —— RGB565 屏上等于**像素取反**。
+ * 所以对外的颜色一律走 gfx_color()（内部取反），素材数组也已存成取反后的值，
+ * 两边一致，看到的就是设计原色。
  */
 #ifndef GFX_H
 #define GFX_H
@@ -20,33 +26,53 @@ typedef struct {
     uint8_t bytes_per_char;
 } font_t;
 
-/* 四档 ASCII 字库（自动生成于 gfx/fonts.h） */
+/* 四档 ASCII 点阵（自动生成于 gfx/fonts.h）—— **bit0 在左** */
 extern const font_t font_6x12;
 extern const font_t font_8x16;
 extern const font_t font_12x24;
 extern const font_t font_16x32;
 
-uint16_t gfx_rgb565(uint8_t r, uint8_t g, uint8_t b);
+/* 色板（内部已取反补偿，直接用即可） */
+#define COL_BG      gfx_color(0x0E, 0x11, 0x16)
+#define COL_FG      gfx_color(0xE8, 0xEC, 0xF2)
+#define COL_MUTED   gfx_color(0x8A, 0x94, 0xA6)
+#define COL_ACCENT  gfx_color(0xFF, 0xC2, 0x4B)
+#define COL_DIM_BG  gfx_color(0x06, 0x07, 0x0A)
+#define COL_DIM_FG  gfx_color(0x4A, 0x50, 0x5A)
+#define COL_DIM_MUT gfx_color(0x33, 0x38, 0x42)
+#define COL_DIM_ACC gfx_color(0x6B, 0x53, 0x1E)
+
+uint16_t gfx_color(uint8_t r, uint8_t g, uint8_t b);
+/* 调色板助手：降亮待机时自动换成暗色板 */
+uint16_t gfx_pal_bg(void);
+uint16_t gfx_pal_fg(void);
+uint16_t gfx_pal_muted(void);
+uint16_t gfx_pal_accent(void);
+uint16_t gfx_pal_line(void);
 
 void gfx_init(void);
 void gfx_clear(uint16_t color);
+void gfx_set_dim(int dim);
+int  gfx_dim(void);
+
 void gfx_pixel(int x, int y, uint16_t color);
+void gfx_blend(int x, int y, uint16_t color, uint8_t alpha);
 void gfx_fill_rect(int x, int y, int w, int h, uint16_t color);
 void gfx_fill_circle(int cx, int cy, int r, uint16_t color);
-void gfx_draw_rect_outline(int x, int y, int w, int h, uint16_t color);
-void gfx_draw_circle(int cx, int cy, int r, uint16_t color);
-void gfx_draw_arc(int cx, int cy, int r, int deg_start, int deg_end, uint16_t color);
-void gfx_draw_line(int x0, int y0, int x1, int y1, uint16_t color);
-void gfx_blit_bitmap(int x, int y, int w, int h, const uint16_t *bmp);
-void gfx_blit_scaled(int x, int y, int w, int h, const uint16_t *bmp, int scale_pct);
-void gfx_draw_char(int x, int y, char ch, const font_t *font, uint16_t fg);
-void gfx_draw_text(int x, int y, const char *text, const font_t *font, uint16_t fg);
-void gfx_draw_text_center(int y, const char *text, const font_t *font, uint16_t fg);
+void gfx_ring(int cx, int cy, int r, int thick, uint16_t color);
+void gfx_arc(int cx, int cy, int r, int deg0, int deg1, int thick, uint16_t color);
+void gfx_line(int x0, int y0, int x1, int y1, uint16_t color, int w);
 
-/* 安全区检查：关键元素是否落在半径 <= SAFE_RADIUS 内 */
-int gfx_in_safe_area(int x, int y);
+void gfx_text_ascii(int x, int y, const char *s, const font_t *font, uint16_t color);
+void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t color);
+void gfx_text_cjk(int x, int y, const char *s, uint16_t color);
+void gfx_text_cjk_center(int y, const char *s, uint16_t color);
 
-/* 整屏刷到屏 */
+/* 素材（自动生成于 res/res_*.h，名字如 weather_clear / card_clock） */
+int gfx_draw_res(const char *name, int x, int y, int scale);
+int gfx_draw_res_scaled(const char *name, int cx, int cy, int pct);
+const void *gfx_res(const char *name, int *w, int *h);
+
 void gfx_flush(void);
 
 #endif /* GFX_H */

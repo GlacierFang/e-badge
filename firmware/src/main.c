@@ -1,60 +1,118 @@
-/* 电子吧唧 E-Badge —— M1 绘图栈自检
+/* 电子吧唧 E-Badge —— 主程序
  *
- * 本阶段目标：
- *   1) 帧缓冲 + 绘图图元工作正常
- *   2) 颜色是否正色（反显 0x21 是否已开）
- *   3) 画面是否左右镜像（0x36 = 0x48 还是 0x08）
- *   4) 圆心与安全区是否与预期一致
+ * 交互（docs/08）：
+ *   主界面：单击=开菜单 · 双击=卡内子项 · 长按=熄屏/唤醒
+ *   菜单  ：单击=下一项 · 双击=上一项 · 长按=确认进入
+ *   互动卡：单击=核心动作 · 双击=回菜单
+ *
+ * 空闲降亮：无操作超过 idle_sec -> 切暗色板（类似息屏待机）
  */
+#include "cards/cards.h"
 #include "gfx/gfx.h"
 #include "hal/board.h"
 #include "hal/gc9a01.h"
+#include "ui/input.h"
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char *TAG = "ebadge";
 
-static void draw_test_pattern(void)
+#define IDLE_SEC_DEFAULT 60
+#define IDLE_SEC_MAX     600
+
+static int s_card = 0;             /* 当前卡 */
+static int s_menu_sel = 0;          /* 菜单选中项 */
+static int s_screen_off = 0;        /* 熄屏 */
+static uint32_t s_last_input = 0;
+static uint32_t s_last_render = 0;
+static int s_idle_sec = IDLE_SEC_DEFAULT;
+
+static void enter_menu(void)
 {
-    /* 八色竖条：一眼看出颜色顺序与正反 */
-    static const uint16_t colors[8] = {
-        0xF800, 0xFFE0, 0x07E0, 0x07FF,
-        0x001F, 0xF81F, 0xFFFF, 0x0000,
-    };
-    for (int i = 0; i < 8; i++) {
-        gfx_fill_rect(i * (GFX_W / 8), 0, GFX_W / 8, GFX_H, colors[i]);
-    }
+    menu_open();
+    s_menu_sel = s_card;
+}
 
-    /* 安全区圆环（半径 105）—— 确认圆心与安全区 */
-    gfx_draw_circle(GFX_W / 2, GFX_H / 2, SAFE_RADIUS, 0xFFFF);
-
-    /* 二维码安全区：168x168（36~204） */
-    gfx_draw_rect_outline(36, 36, 168, 168, 0xFFFF);
-
-    /* 中轴滚动带 Y=90~150 */
-    gfx_draw_line(0, SCROLL_BAND_TOP, GFX_W, SCROLL_BAND_TOP, 0x0000);
-    gfx_draw_line(0, SCROLL_BAND_BOT, GFX_W, SCROLL_BAND_BOT, 0x0000);
-
-    /* 中心标记 */
-    gfx_fill_rect(GFX_W / 2 - 4, GFX_H / 2 - 4, 8, 8, 0xF81F);
-
-    /* 字库自检：用 16x32 ASCII 写一行 */
-    gfx_draw_text_center(100, "E-Badge", &font_16x32, 0xFFFF);
-    gfx_draw_text_center(140, "16:20", &font_12x24, 0xFFFF);
+static void exit_menu(int to_card)
+{
+    menu_close();
+    s_card = to_card;
 }
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "电子吧唧 E-Badge 固件启动");
+    ESP_LOGI(TAG, "电子吧唧 E-Badge 启动");
     gfx_init();
     lcd_init();
-    draw_test_pattern();
-    gfx_flush();
-    ESP_LOGI(TAG, "测试图案已显示");
+    cards_init();
+    input_init();
+
+    s_last_input = esp_timer_get_time() / 1000;
 
     while (true) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+
+        /* ---- 按键 ---- */
+        input_event_t ev = input_poll();
+        if (ev != EV_NONE) {
+            s_last_input = now;
+            if (s_screen_off) {
+                /* 熄屏时任意键先唤醒 */
+                lcd_wake();
+                s_screen_off = 0;
+                gfx_set_dim(0);
+                continue;
+            }
+            switch (ev) {
+                case EV_LONG:
+                    lcd_sleep();
+                    s_screen_off = 1;
+                    break;
+                case EV_CLICK:
+                    if (menu_is_open()) {
+                        s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
+                    } else {
+                        enter_menu();
+                    }
+                    break;
+                case EV_DOUBLE:
+                    if (menu_is_open()) {
+                        s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
+                    } else if (g_cards[s_card].dbl) {
+                        g_cards[s_card].dbl();
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        /* ---- 空闲降亮 ---- */
+        if (!s_screen_off && s_idle_sec > 0 && (now - s_last_input) > (uint32_t)s_idle_sec) {
+            if (!gfx_dim()) {
+                gfx_set_dim(1);
+                ESP_LOGI(TAG, "空闲 -> 降亮待机");
+            }
+        } else if (gfx_dim()) {
+            gfx_set_dim(0);
+        }
+
+        /* ---- 定时推进 ---- */
+        cards_tick(now);
+
+        /* ---- 渲染（10fps 足够，省电） ---- */
+        if (now - s_last_render >= 100) {
+            s_last_render = now;
+            if (!s_screen_off) {
+                cards_render(s_card);
+                if (menu_is_open()) menu_render(s_menu_sel, CARD_COUNT);
+                gfx_flush();
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
