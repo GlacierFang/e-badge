@@ -55,6 +55,7 @@ App 用 HBuilderX 打包 uni-app。
 - [固件与 App 联调规格书](docs/电子吧唧-e-badge-固件与-app-联调规格书.md)
 - [项目计划与里程碑](docs/01-项目计划.md)
 - [BLE 通信协议（草案）](docs/02-BLE通信协议.md)
+- [产品与界面设计（App / 固件 UI / 字库 / 双联网）](docs/03-产品与界面设计.md)
 
 ## License
 
