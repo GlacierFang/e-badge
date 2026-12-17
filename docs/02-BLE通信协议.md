@@ -87,33 +87,44 @@
   `sunrise`(u16 分钟)、`sunset`(u16 分钟)、`moonPhase`(u8 0..100)、`stale`(u8)。
 - App 下发的数据带时间戳，**TTL 默认 30 分钟**；超时后设备标记为「陈旧」，
   若 Wi-Fi 可用则自己刷新（见 `docs/03-产品与界面设计.md` §5.2 切换规则）。
-- Wi-Fi 自取时，设备用配网时下发的 `weatherUrl` + `weatherKey`，解析出同样字段。
+- Wi-Fi 自取时，设备用**内置的 Open-Meteo 固定 URL** + NVS 里的经纬度请求，
+  解析出同样字段（**免 Key，不需要下发任何 API key**）。
+- 字段口径统一成 Open-Meteo：**`weatherCode` 为 WMO 码**（固件查表出图标与中文）、
+  `isDay` 决定昼夜图标、`moonPhase` 直接用接口给的 0..1、`sunrise`/`sunset` 是本地 HH:MM。
 
 ### 7.2 时钟
 
 - App 下发（`0x10 SET_TIME`）：unix + tz 偏移分钟。
 - Wi-Fi 自取：NTP（UTC）+ 同一份 tz 偏移（App 配网时下发，用户在 App 选城市时确定）。
-- **时区只走 App**：设备不做 IP 定位，避免额外依赖。
+- **时区固定 Asia/Shanghai**：本项目只服务国内，设备不做 IP 定位、不做时区推断；
+  App 下发时间时带 utcOffsetMin（默认 480）。
 
 ### 7.3 Wi-Fi 配网（`0x18 SET_WIFI`）
 
-负载 JSON：
+负载 JSON（**免 Key**，不涉及任何 API key）：
 
 {
   "ssid": "...",
   "pwd": "...",
-  "tzOffsetMin": 480,
-  "weatherUrl": "https://api.example.com/weather?city=xxx",
-  "weatherKey": "xxxx",
+  "lat": 399042,        // 定点整数，×10000
+  "lon": 1164074,
   "refreshSec": 1800
 }
 
-- 设备把 `pwd` / `weatherKey` 写入 **加密 NVS**，不落明文 flash。
+- 设备把 `pwd` 存**加密 NVS**（不落明文 flash）；经纬度存 NVS 明文即可。
+- 天气接口**由固件内置固定 URL**（Open-Meteo，见《06-外部接口与配对.md》§1），
+  不再由 App 下发 URL —— 免 Key。
 - `refreshSec` 是 Wi-Fi 兜底刷新的轮询间隔（默认 1800 秒）。
 
-### 7.4 设备 → App 追加类型码
+### 7.4 认证（PIN 配对，默认开）
 
-| 码 | 名称 | 负载 |
-|---|---|---|
-| 0x06 | NET_STATUS | u8 状态（0 空闲 1 配网中 2 已连接 3 失败）+ u8 RSSI + u8 数据来源（0 BLE 1 WiFi 2 缓存） |
-| 0x07 | WIFI_CRED | 配网结果回执 |
+| 码 | 方向 | 名称 | 负载 |
+|---|---|---|---|
+| 0x1A | App → 设备 | AUTH | JSON：{pin 或 token} |
+| 0x08 | 设备 → App | AUTH_RESULT | u8 结果（0 成功 1 PIN 错 2 已认证） |
+
+- **未认证时只允许**：`PING`(0x19)、`AUTH`(0x1A)、读设备基本信息；
+  其余写操作一律丢弃并回 AUTH_RESULT。
+- 设备侧流程：配对等待期在屏上显示 6 位 PIN；App 输入后链路加密，
+  再发 AUTH 包校验；通过后本连接内视为已认证。
+- 6 位 PIN 首次上电随机生成，存加密 NVS；恢复出厂重新生成。

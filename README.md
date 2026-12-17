@@ -58,6 +58,7 @@ App 用 HBuilderX 打包 uni-app。
 - [BLE 通信协议（草案）](docs/02-BLE通信协议.md)
 - [产品与界面设计（App / 固件 UI / 字库 / 双联网）](docs/03-产品与界面设计.md)
 - [固件端 UI 资源清单与要求](docs/04-UI资源清单.md)
+- [外部接口与配对（Open-Meteo / WMO 码表 / PIN 配对 / 整包烧录）](docs/06-外部接口与配对.md)
 
 ## License
 
