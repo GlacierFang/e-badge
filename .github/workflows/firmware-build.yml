@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          cd firmware
+          cd "$GITHUB_WORKSPACE/firmware"
           TAG="${{ inputs.release_tag }}"
           if [ -z "$TAG" ]; then TAG="fw-${{ github.sha }}"; fi
           FILES=$(ls .pio/build/esp32-c3/*.bin 2>/dev/null | tr '\n' ' ')
