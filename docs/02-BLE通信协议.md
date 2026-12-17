@@ -32,7 +32,7 @@
 
 | 码 | 名称 | 负载 |
 |---|---|---|
-| 0x01 | HELLO | JSON：固件版本、协议版本、当前卡片、剩余 LittleFS 字节 |
+| 0x01 | HELLO | JSON：固件版本、协议版本、当前卡片、剩余 LittleFS 字节、**supportedMask**（已实现的卡位图）、**enabledMask**（已启用的卡位图）、卡 ID 顺序表 |
 | 0x02 | STATUS | JSON：卡片切换/交互/木鱼计数/转盘结果 |
 | 0x03 | HEARTBEAT | u8 电量 + u16 剩余存储 KB + u8 卡类型 |
 | 0x04 | IMG_PROGRESS | u16 已收字节 + u8 状态 |
@@ -46,7 +46,7 @@
 | 0x11 | SET_WEATHER | JSON：温度、天气码、图标、日出日落、月相 0..1 |
 | 0x12 | SET_TEXT | JSON：{card, text, scroll, expireAt} 通知/歌词 |
 | 0x13 | SET_CARD | u8 卡片编号（远程直达） |
-| 0x14 | SET_CARDS_MASK | u16 位掩码（9 张卡）+ 轮播间隔 u16 秒 |
+| 0x14 | SET_CARDS_MASK | u16 位掩码（**已启用的卡**，卡 ID 见《08-交互与卡片菜单.md》§6）—— **不再有轮播间隔字段**（卡片轮播已取消） |
 | 0x15 | SET_WHEEL | JSON：转盘选项数组（≤16 项） |
 | 0x16 | SET_IMG_META | JSON：{name, w, h, size, crc32, isQr} 图片元信息 |
 | 0x17 | IMG_CHUNK | 图片数据分片（头片/数据片/尾片，见 §4） |
