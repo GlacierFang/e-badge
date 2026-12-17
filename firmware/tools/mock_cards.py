@@ -318,21 +318,21 @@ def card_menu(c):
     # 底：当前正在显示的卡片（时钟）作为背景
     card_clock(c)
     # 半透明底板（压得住底图文字）
-    for j in range(44, 192):
+    for j in range(40, 196):
         for i in range(0, W):
             c.blend(i, j, (0x0A, 0x0C, 0x11), 255)
+    # 光标三角：**在上方**（尖朝下，指着当前项）
+    c.image("assets/icons/ui/ui_cursor.png", 108, 44, 1)
     # 三个可见项：上一项 / 当前项 / 下一项（图标 48px，横向滚轮）
     items = [("card_weather", "天气"), ("card_qr", "扫码"), ("card_woodfish", "木鱼")]
     xs = [16, 96, 176]
     for (icon, label), x in zip(items, xs):
-        c.image("assets/icons/card/%s.png" % icon, x, 60, 1)
+        c.image("assets/icons/card/%s.png" % icon, x, 74, 1)
         # CJK 16x16 每个字 17px 宽，居中要按 17 算
-        c.text_cjk(x + 24 - len(label) * 17 // 2, 118, label, FG)
-    # 光标：当前项正下方
-    c.image("assets/icons/ui/ui_cursor.png", 108, 142, 1)
+        c.text_cjk(x + 24 - len(label) * 17 // 2, 130, label, FG)
     # 左右提示箭头
-    c.image("assets/icons/ui/ui_arrow_left.png", 0, 88, 1)
-    c.image("assets/icons/ui/ui_arrow_right.png", 216, 88, 1)
+    c.image("assets/icons/ui/ui_arrow_left.png", 0, 92, 1)
+    c.image("assets/icons/ui/ui_arrow_right.png", 216, 92, 1)
     # 序号
     c.text_center(198, "3/11", "1206", MUTED)
 
