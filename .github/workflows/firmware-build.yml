@@ -64,6 +64,13 @@ jobs:
           python3 firmware/tools/gen_cjk_font.py --check
           python3 firmware/tools/gen_assets.py --check
 
+      - name: 主机侧单测（按键手势状态机）
+        working-directory: .
+        run: |
+          set -e
+          gcc -Wall -Wextra -Werror -std=c11 -I firmware/src               firmware/src/ui/key_sm.c firmware/test/host/test_key_sm.c               -o /tmp/test_key_sm
+          /tmp/test_key_sm
+
       - name: 素材齐套性报告（不判失败）
         working-directory: .
         run: |
