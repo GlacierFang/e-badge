@@ -23,6 +23,7 @@ export const state = {
   freeKb: 0,
   currentCard: -1,
   supportedMask: 0,
+  authed: false,
   enabledMask: 0,
 }
 
@@ -120,6 +121,9 @@ export function onNotify() {
     if (pkt.type === 0x03) {
       state.battery = pkt.payload[0]
       state.freeKb = pkt.payload[1] | (pkt.payload[2] << 8)
+    } else if (pkt.type === 0x08) {
+      // AUTH_RESULT: 0 成功 / 1 码错 / 2 未认证
+      state.authed = (pkt.payload[0] === 0)
     } else if (pkt.type === 0x01 && pkt.json) {
       state.currentCard = pkt.json.card
       state.deviceName = pkt.json.name || state.deviceName

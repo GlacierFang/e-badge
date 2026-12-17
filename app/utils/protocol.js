@@ -29,6 +29,8 @@ export const PKG = {
   PING: 0x19,
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
+  AUTH: 0x1A,
+  AUTH_RESULT: 0x08,
 }
 
 /* CRC16-CCITT */
@@ -143,4 +145,9 @@ export function setIdle(sec) {
   p[0] = sec & 0xff
   p[1] = (sec >> 8) & 0xff
   return encode(PKG.SET_IDLE, p)
+}
+
+/* 配对：把设备屏上的 6 位码发给设备 */
+export function auth(pin) {
+  return encode(PKG.AUTH, new TextEncoder().encode(JSON.stringify({ pin: String(pin) })))
 }
