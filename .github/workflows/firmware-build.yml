@@ -61,6 +61,7 @@ jobs:
           set -e
           python3 firmware/tools/gen_init.py --check
           python3 firmware/tools/gen_font.py --check
+          python3 firmware/tools/gen_cjk_font.py --check
 
       - name: 编译固件
         run: |
