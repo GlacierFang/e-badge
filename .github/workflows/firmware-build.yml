@@ -128,8 +128,10 @@ jobs:
           TAG="${{ inputs.release_tag }}"
           if [ -z "$TAG" ]; then TAG="fw-${{ github.sha }}"; fi
           FILES=$(ls .pio/build/esp32-c3/*.bin 2>/dev/null | tr '\n' ' ')
+          # Release 是**便利功能**，不是交付本体（本体是上面的 artifact）。
+          # GitHub 的 release API 偶尔返回 500，别让第三方抖动把整条构建判红。
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $FILES --clobber
+            gh release upload "$TAG" $FILES --clobber || echo "::warning::release upload 失败（不影响固件产物）"
           else
-            gh release create "$TAG" $FILES --title "电子吧唧固件 ${{ github.sha }}" --notes "ESP32-C3 + GC9A01 圆屏固件"
+            gh release create "$TAG" $FILES --target "${{ github.ref_name }}" --title "电子吧唧固件 ${{ github.sha }}" --notes "ESP32-C3 + GC9A01 圆屏固件" || echo "::warning::release 创建失败（不影响固件产物）"
           fi
