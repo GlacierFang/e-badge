@@ -188,12 +188,32 @@ class Canvas:
 # ===================== 各卡构图 =====================
 
 def card_gallery(c):
-    """图库：照片铺满圆屏（此处用占位色块表示照片区域）"""
-    c.fill_rect(0, 0, W, H, (0x22, 0x27, 0x33))
-    c.fill_rect(8, 8, W - 16, H - 16, (0x2E, 0x35, 0x44))
-    c.image("assets/icons/card/card_gallery.png", 72, 66, 2)
-    c.text_center(186, "JPG 240x240", "1206", MUTED)
-
+    """图库：照片在 App 端已裁成圆形 → 设备上**铺满整个圆屏**，四周无框"""
+    # 模拟一张铺满的圆形照片（天空渐变 + 地面 + 太阳）
+    for j in range(H):
+        for i in range(W):
+            if (i - 120) ** 2 + (j - 120) ** 2 > 120 * 120:
+                continue
+            t = j / float(H)
+            if t < 0.62:
+                k = t / 0.62
+                rgb = (int(0x5A + 0x60 * k), int(0x8A + 0x50 * k), int(0xC8 + 0x20 * k))
+            else:
+                k = (t - 0.62) / 0.38
+                rgb = (int(0x3E + 0x28 * k), int(0x6E + 0x30 * k), int(0x3A + 0x18 * k))
+            c.blend(i, j, rgb)
+    c.fill_circle(168, 66, 16, (0xFF, 0xD2, 0x7A))
+    c.fill_circle(168, 66, 12, (0xFF, 0xE8, 0xB0))
+    # 山（远山近山）
+    for i in range(W):
+        h1 = 150 + int(18 * (1 - abs(i - 70) / 90.0))
+        h2 = 168 + int(14 * (1 - abs(i - 170) / 80.0))
+        for j in range(h1, H):
+            if (i - 120) ** 2 + (j - 120) ** 2 <= 120 * 120:
+                c.blend(i, j, (0x2E, 0x46, 0x38))
+        for j in range(h2, H):
+            if (i - 120) ** 2 + (j - 120) ** 2 <= 120 * 120:
+                c.blend(i, j, (0x24, 0x38, 0x2C))
 
 def card_clock(c):
     """时钟：上半弧进度 + 中央大数字 + 下方日期"""
@@ -306,10 +326,10 @@ def card_timer(c):
 
 def card_calendar(c):
     """日历农历节气：大日期 + 农历 + 节气"""
-    c.text_center(62, "17", "3216", FG)
-    c.text_cjk_center(116, "腊月初八", ACCENT)
-    c.text_cjk_center(142, "冬至", MUTED)
-    c.text_center(170, "12-17 THU", "1608", MUTED)
+    c.text_cjk_center(58, "十二月", MUTED)
+    c.text_center(80, "17", "3216", FG)
+    c.text_cjk_center(122, "腊月初八", ACCENT)
+    c.text_cjk_center(146, "冬至", MUTED)
 
 
 
@@ -345,7 +365,43 @@ CARDS = [
 ]
 
 
+def check_charset():
+    """自检：构图里会显示的汉字是否都在字库子集里。
+
+    缺字的后果不是报错，而是**渲染成半个字或空白**（今天已栽两次：
+    一句中文只显示一半、一个字直接消失）。所以渲染前先查一遍。
+
+    做法：逐行扫，剔除三引号文档字符串与 # 注释，只取单行双引号字符串字面量。
+    """
+    src = io.open("firmware/tools/mock_cards.py", encoding="utf-8").read()
+    _a = src.index("# ===================== 各卡构图")
+    _b = src.index("def check_charset():")
+    body = src[_a:_b]   # 只扫构图区，别把自己的提示语也算进来
+    used = set()
+    in_doc = False
+    for raw in body.split(chr(10)):
+        cnt = raw.count(chr(34) * 3)
+        if cnt:
+            if cnt % 2 == 1:
+                in_doc = not in_doc
+            continue
+        if in_doc:
+            continue
+        line = raw.split("#")[0]
+        for lit in line.split(chr(34))[1::2]:
+            for ch in lit:
+                if ord(ch) > 0x2000:
+                    used.add(ch)
+    missing = sorted(c for c in used if ord(c) not in CJK)
+    if missing:
+        print("字库缺字（渲染不出来）: " + " ".join(missing))
+    else:
+        print("字库覆盖自检: 构图显示用字 %d 个，全部命中" % len(used))
+    return missing
+
+
 def main():
+    check_charset()
     tiles = []
     for cid, name, fn in CARDS:
         c = Canvas()
