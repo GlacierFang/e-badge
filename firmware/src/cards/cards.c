@@ -155,7 +155,7 @@ static void woodfish_click(void)
 }
 
 /* ---------------- 5 动态转盘 ---------------- */
-static const char *wheel_names[8] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
+static char wheel_names[8][16] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
 static int wheel_count = 5;
 #define WHEEL_MAX 8
 static void wheel_render(void)
@@ -186,7 +186,7 @@ static void wheel_render(void)
     gfx_fill_rect(116, 34, 8, 8, gfx_pal_accent());
 
     for (int k = 0; k < wheel_count; k++) {
-        float deg = -90.0f + 360.0f * (k + 0.5f) / WHEEL_N;
+        float deg = -90.0f + 360.0f * (k + 0.5f) / wheel_count;
         float rad = deg * 0.0174532925f;
         int cx = 120 + (int)(52 * cosf(rad));
         int cy = 120 + (int)(52 * sinf(rad));

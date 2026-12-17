@@ -121,14 +121,10 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
 /* HELLO：固件版本、当前卡、支持的卡位图 —— App 用它动态生成宫格 */
 static void send_hello(void)
 {
-    static const char *fmt =
-        "{"fw":"0.1.0","proto":1,"card":%d,"name":"E-Badge","
-        ""supportedMask":%d,"enabledMask":%d}";
     char json[192];
-    snprintf(json, sizeof(json), fmt, 0, 0x7FF, 0x7FF);
+    snprintf(json, sizeof(json), "{\"fw\":\"0.1.0\",\"proto\":1,\"card\":%d,\"name\":\"E-Badge\",\"supportedMask\":%d,\"enabledMask\":%d}", 0, 0x7FF, 0x7FF);
     ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
 }
-
 
 /* ---------------- GAP 事件 ---------------- */
 static void start_adv(void);
@@ -139,7 +135,7 @@ static void start_adv(void)
     static const char *name = "E-Badge";
     struct ble_hs_adv_fields fields;
     memset(&fields, 0, sizeof(fields));
-    fields.flags = BLE_HS_ADV_F_DISCARD;
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_DISC_LTD;
     fields.name = (uint8_t *)name;
     fields.name_len = (uint8_t)strlen(name);
     fields.name_is_complete = 1;
@@ -208,19 +204,48 @@ static void ble_on_sync(void)
     start_adv();
 }
 
+/* ---------------- 初始化 ---------------- */
+static void ble_host_task(void *param)
+{
+    (void)param;
+    nimble_port_run();
+    ESP_LOGE(TAG, "nimble_port_run 退出");
+}
+
+void ble_init(void)
+{
+    load_pin();
+
+    ESP_ERROR_CHECK(nimble_port_init());
+
+    ble_hs_cfg.sync_cb = ble_on_sync;
+    ble_hs_cfg.reset_cb = NULL;
+    /* 链路加密：Just Works 绑定（SC），应用层再用 6 位码确认"谁能操作" */
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_NO_OUTPUT;
+    ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_sc = 1;
+
+    ble_svc_gap_device_name_set("E-Badge");
+    nimble_port_freertos_init(ble_host_task);
+}
+
 /* ---------------- 发送 ---------------- */
+static uint16_t s_tx_seq = 0;
+
 int ble_send(uint8_t type, const uint8_t *payload, int len)
 {
     if (!s_connected || !s_notify_handle) return -1;
     uint8_t buf[PROTO_HDR_LEN + 256];
     int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
     if (n < 0) return -1;
-    struct os_mbuf *om = os_mbuf_from_flat_data(buf, (uint16_t)n);
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, (uint16_t)n);
     if (!om) return -1;
     int rc = ble_gatts_notify_custom(s_conn_handle, s_notify_handle, om);
     if (rc != 0) {
         ESP_LOGW(TAG, "notify 失败 rc=%d", rc);
-        os_mbuf_free_chain(om);
         return -1;
     }
     return n;
