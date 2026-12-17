@@ -10,8 +10,8 @@
  * 所以对外的颜色一律走 gfx_color()（内部取反），素材数组也已存成取反后的值，
  * 两边一致，看到的就是设计原色。
  */
-#ifndef GFX_H
-#define GFX_H
+#ifndef EBADGE_GFX_H
+#define EBADGE_GFX_H
 
 #include <stdint.h>
 #include "hal/board.h"
@@ -75,4 +75,4 @@ const void *gfx_res(const char *name, int *w, int *h);
 
 void gfx_flush(void);
 
-#endif /* GFX_H */
+#endif /* EBADGE_GFX_H */

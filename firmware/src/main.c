@@ -68,8 +68,13 @@ void app_main(void)
             }
             switch (ev) {
                 case EV_LONG:
-                    lcd_sleep();
-                    s_screen_off = 1;
+                    if (menu_is_open()) {
+                        /* 菜单里长按 = 确认进入当前项 */
+                        exit_menu(s_menu_sel);
+                    } else {
+                        lcd_sleep();
+                        s_screen_off = 1;
+                    }
                     break;
                 case EV_CLICK:
                     if (menu_is_open()) {

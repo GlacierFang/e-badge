@@ -8,7 +8,6 @@
 #define DOUBLE_MS    300
 #define LONG_MS      600
 
-static int  s_pressed = 0;
 static int  s_stable = 0;
 static int  s_raw = 1;
 static uint32_t s_raw_at = 0;
