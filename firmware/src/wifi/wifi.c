@@ -7,7 +7,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
-#include "esp_sntp.h"
+#include "lwip/apps/sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs.h"
@@ -100,11 +100,10 @@ int wifi_weather_stale(void)
 /* NTP 对时（时区固定 Asia/Shanghai -> 设备用本地时区） */
 static void sync_time(void)
 {
-    esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
-    cfg.sync_interval = 3600;
-    cfg.start = true;
-    esp_sntp_init(&cfg);
-    ESP_LOGI(TAG, "NTP 已启动");
+    /* 用 lwip 自带的 sntp（esp_sntp 组件在 IDF 5.x 已外置，不在核心里 —— 会让 CI 去联网拉） */
+    sntp_set_timezone_offset(8 * 3600);   /* Asia/Shanghai */
+    sntp_init();
+    ESP_LOGI(TAG, "NTP 已启动（lwip sntp）");
 }
 
 /* 取天气：Open-Meteo（免 Key） */

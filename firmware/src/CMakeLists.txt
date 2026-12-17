@@ -20,7 +20,6 @@ idf_component_register(
         esp_timer
         esp_wifi
         fatfs
-        esp_sntp
         json
         mbedtls
         esp-tls
