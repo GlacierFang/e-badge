@@ -318,7 +318,7 @@ def card_menu(c):
     # 底：当前正在显示的卡片（时钟）作为背景
     card_clock(c)
     # 半透明底板（压得住底图文字）
-    for j in range(48, 180):
+    for j in range(44, 192):
         for i in range(0, W):
             c.blend(i, j, (0x0A, 0x0C, 0x11), 255)
     # 三个可见项：上一项 / 当前项 / 下一项（图标 48px，横向滚轮）
