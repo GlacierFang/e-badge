@@ -57,7 +57,8 @@ export default {
       deviceName: '',
       battery: -1,
       freeKb: 0,
-      cards: [
+      // 全部卡片（定义固定）；显示哪些由设备上报的 supportedMask 决定
+      allCards: [
         { id: 0, name: '图库', icon: '🖼', color: '#2C3444' },
         { id: 1, name: '时钟', icon: '🕐', color: '#243044' },
         { id: 2, name: '天气', icon: '⛅', color: '#25384A' },
@@ -67,12 +68,20 @@ export default {
         { id: 6, name: '氛围灯', icon: '💡', color: '#3A3322' },
         { id: 7, name: '遥控器', icon: '🎛', color: '#2A2A3A' },
         { id: 8, name: '通知', icon: '💬', color: '#2A3A30' },
+        { id: 9, name: '倒计时', icon: '⏱', color: '#3A3322' },
+        { id: 10, name: '日历', icon: '📅', color: '#2A3A3A' },
       ],
     }
   },
   computed: {
+    cards() {
+      // 设备上报 supportedMask 后才按位图过滤；没连上就先显示全部
+      const mask = state.supportedMask
+      if (!mask) return this.allCards
+      return this.allCards.filter(c => mask & (1 << c.id))
+    },
     currentCard() {
-      return this.cards[state.currentCard] || this.cards[0]
+      return this.allCards[state.currentCard] || this.allCards[0]
     },
   },
   methods: {

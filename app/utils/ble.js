@@ -22,6 +22,8 @@ export const state = {
   battery: -1,
   freeKb: 0,
   currentCard: -1,
+  supportedMask: 0,
+  enabledMask: 0,
 }
 
 const listeners = []
@@ -121,6 +123,8 @@ export function onNotify() {
     } else if (pkt.type === 0x01 && pkt.json) {
       state.currentCard = pkt.json.card
       state.deviceName = pkt.json.name || state.deviceName
+      state.supportedMask = pkt.json.supportedMask || 0
+      state.enabledMask = pkt.json.enabledMask || 0
     }
     emit(pkt)
   })
