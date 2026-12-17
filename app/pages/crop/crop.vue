@@ -2,14 +2,12 @@
   <view class="page">
     <!-- 圆形遮罩实时预览 -->
     <view class="stage">
-      <view class="mask">
-        <image v-if="src" class="img" :src="src" mode="aspectFill" :style="style" />
-        <view class="ring"></view>
-      </view>
+      <canvas canvas-id="c" id="c" class="cv"></canvas>
+      <view class="mask"></view>
     </view>
 
     <view class="card row between">
-      <text class="muted">输出尺寸 240×240</text>
+      <text class="muted">输出 240x240 JPG</text>
       <text :class="size > 60 ? 'warn' : 'accent'">预计 {{ size }}KB</text>
     </view>
 
@@ -18,25 +16,29 @@
       <view class="btn flex" @click="send">下发到设备</view>
     </view>
 
-    <view v-if="progress > 0" class="card">
+    <view v-if="sending" class="card">
       <text>传输中 {{ progress }}%</text>
       <progress :percent="progress" activeColor="#FFC24B" />
+    </view>
+    <view v-if="msg" class="card" :class="msg.includes('失败') || msg.includes('错误') ? 'warn' : 'accent'">
+      <text>{{ msg }}</text>
     </view>
   </view>
 </template>
 
 <script>
-import { state, send } from '../../utils/ble.js'
+import { send, state } from '../../utils/ble.js'
 import { PKG, encode } from '../../utils/protocol.js'
+import { crc32 } from '../../utils/crc32.js'
+
+const CHUNK = 160   /* 每包负载字节（留出包头 7 + MTAS 余量） */
 
 export default {
   data() {
-    return { src: '', scale: 1, offsetX: 0, offsetY: 0, size: 0, progress: 0 }
+    return { src: '', size: 0, sending: false, progress: 0, msg: '' }
   },
-  computed: {
-    style() {
-      return 'transform: scale(' + this.scale + ') translate(' + this.offsetX + 'px,' + this.offsetY + 'px);'
-    },
+  onLoad() {
+    this.pick()
   },
   methods: {
     pick() {
@@ -47,18 +49,93 @@ export default {
           uni.getImageInfo({
             src: this.src,
             success: info => {
-              // 预估压缩后大小：240x240 JPG 经验值 ~18KB
-              this.size = Math.max(6, Math.round((info.width * info.height) / 8000))
+              this.size = Math.max(6, Math.round((info.width * info.height) / 9000))
+              this.draw()
             },
           })
         },
       })
     },
-    async send() {
-      if (!this.src) return uni.showToast({ title: '先选一张图', icon: 'none' })
-      if (!state.connected) return uni.showToast({ title: '设备未连接', icon: 'none' })
-      // 实际流程：canvas 圆形裁剪 -> 压缩 240x240 JPG -> BLE 分包直写 LittleFS
-      uni.showToast({ title: '裁剪与下发流程待接实现', icon: 'none' })
+    /* 把原图居中裁成圆形 240x240 画到 canvas */
+    draw() {
+      const ctx = uni.createCanvasContext('c', this)
+      const W = 240
+      ctx.clearRect(0, 0, W, W)
+      uni.getImageInfo({
+        src: this.src,
+        success: info => {
+          const side = Math.min(info.width, info.height)
+          const sx = (info.width - side) / 2
+          const sy = (info.height - side) / 2
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2)
+          ctx.clip()
+          ctx.drawImage(this.src, sx, sy, side, side, 0, 0, W, W)
+          ctx.restore()
+          ctx.draw(false)
+        },
+      })
+    },
+    /* 导出 + 分包下发 */
+    send() {
+      if (!this.src) return (this.msg = '先选一张图')
+      if (!state.connected) return (this.msg = '设备未连接')
+      this.sending = true
+      this.progress = 0
+      this.msg = ''
+      uni.canvasToTempFilePath({
+        canvasId: 'c',
+        destWidth: 240,
+        destHeight: 240,
+        fileType: 'jpg',
+        quality: 0.8,
+        success: res => {
+          uni.getFileSystemManager().readFile({
+            filePath: res.tempFilePath,
+            success: file => {
+              const bytes = new Uint8Array(file.data)
+              const name = 'p_' + Date.now() + '.jpg'
+              const meta = {
+                name,
+                size: bytes.length,
+                crc32: crc32(bytes),
+              }
+              send(encode(PKG.SET_IMG_META, new TextEncoder().encode(JSON.stringify(meta))))
+                .then(() => this.chunk(bytes, name))
+                .catch(e => this.fail(e.message || '下发失败'))
+            },
+            fail: e => this.fail('读取文件失败'),
+          })
+        },
+        fail: () => this.fail('导出图片失败'),
+      })
+    },
+    chunk(bytes, name) {
+      let off = 0
+      let seq = 0
+      const step = () => {
+        if (off >= bytes.length) {
+          this.progress = 100
+          this.sending = false
+          this.msg = '已下发 ' + name
+          return
+        }
+        const end = Math.min(off + CHUNK, bytes.length)
+        const slice = bytes.slice(off, end)
+        send(encode(PKG.IMG_CHUNK, slice, seq++))
+          .then(() => {
+            off = end
+            this.progress = Math.round((off / bytes.length) * 100)
+            setTimeout(step, 30)
+          })
+          .catch(e => this.fail(e.message || '传输中断'))
+      }
+      step()
+    },
+    fail(msg) {
+      this.sending = false
+      this.msg = '失败：' + msg
     },
   },
 }
@@ -66,10 +143,13 @@ export default {
 
 <style scoped>
 .page { padding: 16px; }
-.stage { display: flex; justify-content: center; margin: 16px 0; }
-.mask { width: 240px; height: 240px; position: relative; overflow: hidden; border-radius: 50%; }
-.img { width: 240px; height: 240px; }
-.ring { position: absolute; left: 0; top: 0; width: 240px; height: 240px; border-radius: 50%; border: 2px solid #FFC24B; }
+.stage { display: flex; justify-content: center; margin: 16px 0; position: relative; }
+.cv { width: 240px; height: 240px; }
+.mask {
+  position: absolute; left: 50%; top: 16px; margin-left: -120px;
+  width: 240px; height: 240px; border-radius: 50%;
+  border: 2px solid #FFC24B; pointer-events: none;
+}
 .btns { margin-top: 16px; }
 .flex { flex: 1; text-align: center; margin: 0 4px; }
 .warn { color: #FF6B6B; }
