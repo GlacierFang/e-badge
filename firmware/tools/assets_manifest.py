@@ -28,17 +28,17 @@ WEATHER = [
 ]
 
 CARD = [
-    ("card_gallery",    32, 32, "图库（相框/山与太阳）—— 卡 ID 0"),
-    ("card_clock",      32, 32, "圆形时钟 —— 卡 ID 1"),
-    ("card_weather",    32, 32, "天气与日昼月相 —— 卡 ID 2"),
-    ("card_qr",         32, 32, "微信二维码名片 —— 卡 ID 3"),
-    ("card_woodfish",   32, 32, "电子木鱼 —— 卡 ID 4"),
-    ("card_wheel",      32, 32, "动态转盘 —— 卡 ID 5"),
-    ("card_lamp",       32, 32, "氛围灯/应援灯牌 —— 卡 ID 6"),
-    ("card_remote",     32, 32, "BLE HID 遥控器 —— 卡 ID 7"),
-    ("card_notify",     32, 32, "通知/歌词副屏 —— 卡 ID 8"),
-    ("card_timer",      32, 32, "倒计时/番茄钟 —— 卡 ID 9（P1）"),
-    ("card_calendar",   32, 32, "日历/农历/节气 —— 卡 ID 10（P1）"),
+    ("card_gallery", 48, 48, "图库（相框/山与太阳）—— 卡 ID 0"),
+    ("card_clock", 48, 48, "圆形时钟 —— 卡 ID 1"),
+    ("card_weather", 48, 48, "天气与日昼月相 —— 卡 ID 2"),
+    ("card_qr", 48, 48, "微信二维码名片 —— 卡 ID 3"),
+    ("card_woodfish", 48, 48, "电子木鱼 —— 卡 ID 4"),
+    ("card_wheel", 48, 48, "动态转盘 —— 卡 ID 5"),
+    ("card_lamp", 48, 48, "氛围灯/应援灯牌 —— 卡 ID 6"),
+    ("card_remote", 48, 48, "BLE HID 遥控器 —— 卡 ID 7"),
+    ("card_notify", 48, 48, "通知/歌词副屏 —— 卡 ID 8"),
+    ("card_timer", 48, 48, "倒计时/番茄钟 —— 卡 ID 9（P1）"),
+    ("card_calendar", 48, 48, "日历/农历/节气 —— 卡 ID 10（P1）"),
 ]
 
 KEY = [
@@ -65,28 +65,16 @@ APP = [
     ("empty_device",  640,  360, "空态插画（未连接设备时）"),
 ]
 
-APP_CARD = [
-    ("thumb_gallery",   240, 240, "图库缩略（卡片彩色缩小版，圆形裁切）"),
-    ("thumb_clock",     240, 240, "时钟缩略"),
-    ("thumb_weather",   240, 240, "天气月相缩略"),
-    ("thumb_qr",        240, 240, "二维码缩略"),
-    ("thumb_woodfish",  240, 240, "木鱼缩略"),
-    ("thumb_wheel",     240, 240, "转盘缩略"),
-    ("thumb_lamp",      240, 240, "氛围灯缩略"),
-    ("thumb_remote",    240, 240, "遥控器缩略"),
-    ("thumb_notify",    240, 240, "通知歌词缩略"),
-    ("thumb_timer",     240, 240, "倒计时缩略"),
-    ("thumb_calendar",  240, 240, "日历农历节气缩略"),
-]
+
 
 DIRS = [
     ("assets/icons/weather", WEATHER, "天气图标（彩色 RGBA，32x32）"),
-    ("assets/icons/card",    CARD,    "卡片图标（彩色 RGBA，32x32）—— 菜单项与 App 宫格同源"),
+    ("assets/icons/card",    CARD,    "卡片图标（彩色 RGBA，48x48）—— 固件菜单与 App 宫格共用，1:1 不放大"),
     ("assets/icons/key",     KEY,     "遥控器键位图标（彩色 RGBA，24x24）"),
     ("assets/icons/ui",      UI,      "UI 小件（单色 1bpp，16x16）"),
     ("assets/bitmaps",       BITMAP,  "大图素材"),
     ("assets/app",           APP,     "App 端素材（彩色，不限 1bpp）"),
-    ("assets/app/cards",     APP_CARD, "App 端卡片缩略（彩色，240x240）"),
+
 ]
 
 

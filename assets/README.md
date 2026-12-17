@@ -18,12 +18,11 @@
 ## 目录
 
     assets/icons/weather/   16 个天气图标 32x32（与 WMO 码一一对应）
-    assets/icons/card/      11 个卡片图标 32x32（菜单项 + App 宫格同源）
+    assets/icons/card/      11 个卡片图标 48x48（固件菜单 + App 宫格共用，1:1）
     assets/icons/key/        4 个遥控器键位图标 24x24
     assets/icons/ui/         4 个 UI 小件 16x16（单色）
     assets/bitmaps/          木鱼图形 96x96
     assets/app/              App 图标 1024 / 启动页 / 空态插画
-    assets/app/cards/       11 张卡片彩色缩略 240x240
 
 ## 放完怎么验
 
