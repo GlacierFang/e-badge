@@ -132,6 +132,7 @@ static void send_hello(void)
 
 /* ---------------- GAP 事件 ---------------- */
 static void start_adv(void);
+static int gap_event(struct ble_gap_event *event, void *arg);
 
 static void start_adv(void)
 {
