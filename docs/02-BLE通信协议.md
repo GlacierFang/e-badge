@@ -77,3 +77,43 @@
 - 是否启用配对绑定（PIN）—— 单人自用可先不启用。
 - 时间同步来源：App 推 vs BLE HID 之外的标准时间服务（后者更省事，但依赖手机 GATT 权限）。
 
+## 7. 数据来源与 TTL（BLE 优先 / Wi-Fi 兜底）
+
+> 2026-12-17 拍板：BLE 为主通道，Wi-Fi 只在「手机不在 / 蓝牙没连上」时兜底取天气与对时。
+
+### 7.1 天气
+
+- App 下发（`0x11 SET_WEATHER`）：负载含 `ts`(u32 unix)、`temp`(i8)、`feels`(i8)、`code`(u8 天气码)、`icon`(u8 可选)、
+  `sunrise`(u16 分钟)、`sunset`(u16 分钟)、`moonPhase`(u8 0..100)、`stale`(u8)。
+- App 下发的数据带时间戳，**TTL 默认 30 分钟**；超时后设备标记为「陈旧」，
+  若 Wi-Fi 可用则自己刷新（见 `docs/03-产品与界面设计.md` §5.2 切换规则）。
+- Wi-Fi 自取时，设备用配网时下发的 `weatherUrl` + `weatherKey`，解析出同样字段。
+
+### 7.2 时钟
+
+- App 下发（`0x10 SET_TIME`）：unix + tz 偏移分钟。
+- Wi-Fi 自取：NTP（UTC）+ 同一份 tz 偏移（App 配网时下发，用户在 App 选城市时确定）。
+- **时区只走 App**：设备不做 IP 定位，避免额外依赖。
+
+### 7.3 Wi-Fi 配网（`0x18 SET_WIFI`）
+
+负载 JSON：
+
+{
+  "ssid": "...",
+  "pwd": "...",
+  "tzOffsetMin": 480,
+  "weatherUrl": "https://api.example.com/weather?city=xxx",
+  "weatherKey": "xxxx",
+  "refreshSec": 1800
+}
+
+- 设备把 `pwd` / `weatherKey` 写入 **加密 NVS**，不落明文 flash。
+- `refreshSec` 是 Wi-Fi 兜底刷新的轮询间隔（默认 1800 秒）。
+
+### 7.4 设备 → App 追加类型码
+
+| 码 | 名称 | 负载 |
+|---|---|---|
+| 0x06 | NET_STATUS | u8 状态（0 空闲 1 配网中 2 已连接 3 失败）+ u8 RSSI + u8 数据来源（0 BLE 1 WiFi 2 缓存） |
+| 0x07 | WIFI_CRED | 配网结果回执 |
