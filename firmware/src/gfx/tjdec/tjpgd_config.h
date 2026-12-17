@@ -15,6 +15,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+/* RT-Thread 版用了 rt_inline 宏（原本在 rtthread.h）—— 这里补上 */
+#define rt_inline static inline
+
 #define TJPGD_USING_FORMAT_RGB565
 #define TJPGD_INPUT_BUFFER_SIZE   512
 /* TJPGD_USING_SCALE 不定义 -> 1:1 输出 */
