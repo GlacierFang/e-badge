@@ -3,7 +3,6 @@
 
 #include "esp_log.h"
 #include "esp_random.h"
-#include "esp_nimble_hci.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
@@ -11,6 +10,7 @@
 #include "nimble/nimble_port_freertos.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "services/gap/ble_svc_gap.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -28,8 +28,8 @@ static const ble_uuid128_t UUID_NOTIFY =
                      0x00, 0x00, 0x62, 0xfe, 0x00, 0x00, 0x00, 0x00);
 
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-static uint16_t s_write_val_handle;
-static uint16_t s_notify_val_handle;
+static uint16_t s_notify_val_handle = 0;
+static uint8_t  s_own_addr_type;
 static int  s_connected = 0;
 static int  s_authed = 0;
 static char s_pin[8];
@@ -57,27 +57,27 @@ static void load_pin(void)
     ESP_LOGI(TAG, "配对码 %s", s_pin);
 }
 
+/* ---------------- GATT 写回调 ---------------- */
 static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
                          struct ble_gatt_attr *attr, struct ble_gatt_ctxt *ctxt,
                          void *arg)
 {
-    (void)conn_handle; (void)attr; (void)arg;
-    if (attr_handle != s_write_val_handle) return 0;
-    if (ctxt->op == BLE_GATT_WRITE_REQ || ctxt->op == BLE_GATT_WRITE_CMD) {
-        proto_pkt_t pkt;
-        int rc = proto_decode(ctxt->data, cxt->data_len, &pkt);
-        if (rc != 0) {
-            ESP_LOGW(TAG, "包解析失败 rc=%d", rc);
-            return 0;
-        }
-        if (!s_authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
-            uint8_t r = 0x02;
-            ble_send(PKG_AUTH_RESULT, &r, 1);
-            ESP_LOGW(TAG, "未认证，丢弃 type=0x%02X", pkt.type);
-            return 0;
-        }
-        ble_on_packet(&pkt);
+    (void)conn_handle; (void)attr_handle; (void)attr; (void)arg;
+    if (ctxt->op != BLE_GATT_WRITE_REQ && ctxt->op != BLE_GATT_WRITE_CMD) return 0;
+
+    proto_pkt_t pkt;
+    int rc = proto_decode(ctxt->data, ctxt->data_len, &pkt);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "包解析失败 rc=%d", rc);
+        return 0;
     }
+    if (!s_authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
+        uint8_t r = 0x02;              /* 2 = 未认证 */
+        ble_send(PKG_AUTH_RESULT, &r, 1);
+        ESP_LOGW(TAG, "未认证，丢弃 type=0x%02X", pkt.type);
+        return 0;
+    }
+    ble_on_packet(&pkt);
     return 0;
 }
 
@@ -112,6 +112,9 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
     { 0 },
 };
 
+/* ---------------- GAP 事件 ---------------- */
+static void start_adv(void);
+
 static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
 {
     (void)arg;
@@ -122,9 +125,10 @@ static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
                 s_connected = 1;
                 s_authed = 0;
                 ESP_LOGI(TAG, "已连接");
+                ble_gap_adv_stop();
             } else {
                 s_connected = 0;
-                esp_ble_gap_adv_start();
+                start_adv();
             }
             break;
         case BLE_GAP_EVENT_DISCONNECT:
@@ -132,20 +136,38 @@ static int gatt_event_handler(struct ble_gatt_event *event, void *arg)
             s_authed = 0;
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             ESP_LOGI(TAG, "已断开");
-            esp_ble_gap_adv_start();
+            start_adv();
             break;
         case BLE_GAP_EVENT_SUBSCRIBE:
-            if (event->subscribe.attr_handle == s_notify_val_handle) {
-                ESP_LOGI(TAG, "App 订阅了通知");
+            if (event->subscribe.attr_handle) {
+                s_notify_val_handle = event->subscribe.attr_handle;
+                ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_val_handle);
             }
             break;
         case BLE_GAP_EVENT_MTU:
             ESP_LOGI(TAG, "MTU = %d", event->mtu.value);
             break;
+        case BLE_GAP_EVENT_ADV_COMPLETE:
+            start_adv();
+            break;
         default:
             break;
     }
     return 0;
+}
+
+static void start_adv(void)
+{
+    static const char *name = "E-Badge";
+    struct ble_hs_adv_fields fields;
+    memset(&fields, 0, sizeof(fields));
+    fields.flags = BLE_HS_ADV_F_DISCARD;
+    fields.name = (uint8_t *)name;
+    fields.name_len = (uint8_t)strlen(name);
+    fields.name_is_complete = 1;
+    fields.tx_pwr_lvl_is_present = 1;
+    fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
+    ble_gap_adv_start(s_own_addr_type, &fields, BLE_HS_FOREVER, NULL);
 }
 
 static void ble_on_sync(void)
@@ -160,13 +182,7 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
     rc = ble_gatts_start();
     if (rc != 0) { ESP_LOGE(TAG, "gatts_start rc=%d", rc); return; }
-    if (ble_gatts_find_chr_idx(GATT_SVCS, 0, &UUID_WRITE.u, &s_write_val_handle) != 0) {
-        ESP_LOGE(TAG, "找不到写特征");
-    }
-    if (ble_gatts_find_chr_idx(GATT_SVCS, 0, &UUID_NOTIFY.u, &s_notify_val_handle) != 0) {
-        ESP_LOGE(TAG, "找不到通知特征");
-    }
-    esp_ble_gap_adv_start();
+    start_adv();
 }
 
 static void ble_host_task(void *param)
@@ -180,22 +196,27 @@ void ble_init(void)
 {
     load_pin();
 
-    ESP_ERROR_CHECK(esp_nimble_hci_init());
+    ESP_ERROR_CHECK(nimble_port_init());
 
     ble_hs_cfg.gatts_register_cb = gatt_event_handler;
     ble_hs_cfg.sync_cb = ble_on_sync;
     ble_hs_cfg.reset_cb = NULL;
+    /* 链路加密：Just Works 绑定（SC），应用层再用 6 位码确认"谁能操作" */
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_NO_OUTPUT;
+    ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_sc = 1;
 
-    nimble_port_init();
-    ble_gatts_device_name_set("E-Badge");
-
-    nimble_port_freertos_init(ble_host_task, NULL);
-    nimble_port_freertos_sched_enable();
+    ble_svc_gap_device_name_set("E-Badge");
+    nimble_port_freertos_init(ble_host_task);
 }
 
+/* ---------------- 发送 ---------------- */
 int ble_send(uint8_t type, const uint8_t *payload, int len)
 {
-    if (!s_connected) return -1;
+    if (!s_connected || !s_notify_val_handle) return -1;
     uint8_t buf[PROTO_HDR_LEN + 256];
     int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
     if (n < 0) return -1;

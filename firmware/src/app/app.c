@@ -57,7 +57,6 @@ int app_idle_sec(void)
 static void on_auth(const proto_pkt_t *pkt)
 {
     char json[64];
-    char pin[16];
     int len = (int)pkt->len;
     if (len > 63) len = 63;
     memcpy(json, pkt->payload, (size_t)len);
