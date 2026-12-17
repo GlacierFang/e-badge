@@ -53,12 +53,14 @@ jobs:
           python -m pip install --upgrade 'platformio==6.1.18'
           pio --version
 
-      # 初始化序列是「生成物」：源文件改了没重跑生成器，红在这里。
-      - name: 校验 GC9A01 初始化序列与源文件一致
+      # 生成物纪律：初始化序列与 ASCII 字库都是「源文件 -> 生成的 C 数组」，
+      # 源文件改了没重跑生成器，这里就红。
+      - name: 校验生成物与源文件一致
         working-directory: .
         run: |
           set -e
           python3 firmware/tools/gen_init.py --check
+          python3 firmware/tools/gen_font.py --check
 
       - name: 编译固件
         run: |

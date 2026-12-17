@@ -138,6 +138,21 @@ void lcd_fill_rect(int x, int y, int w, int h, uint16_t color)
     free(row);
 }
 
+/* 把一行 RGB565 像素刷到屏上（大端序） */
+void lcd_blit_row(int x, int y, int w, const uint16_t *pixels)
+{
+    if (w <= 0) return;
+    uint8_t *buf = malloc((size_t)w * 2);
+    if (!buf) return;
+    for (int i = 0; i < w; i++) {
+        buf[i * 2] = (uint8_t)(pixels[i] >> 8);
+        buf[i * 2 + 1] = (uint8_t)(pixels[i] & 0xFF);
+    }
+    lcd_set_window(x, y, w, 1);
+    lcd_data(buf, (size_t)w * 2);
+    free(buf);
+}
+
 void lcd_fill_screen(uint16_t color)
 {
     lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, color);
