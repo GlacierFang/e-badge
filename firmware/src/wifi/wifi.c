@@ -14,6 +14,8 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #include <sys/time.h>
 
