@@ -191,7 +191,7 @@ def card_gallery(c):
     """图库：照片铺满圆屏（此处用占位色块表示照片区域）"""
     c.fill_rect(0, 0, W, H, (0x22, 0x27, 0x33))
     c.fill_rect(8, 8, W - 16, H - 16, (0x2E, 0x35, 0x44))
-    c.image("assets/icons/card/card_gallery.png", 96, 84, 2)
+    c.image("assets/icons/card/card_gallery.png", 72, 66, 2)
     c.text_center(186, "JPG 240x240", "1206", MUTED)
 
 
@@ -278,7 +278,7 @@ def card_lamp(c):
 
 def card_remote(c):
     """遥控器：遥控器图形 + 键位图标"""
-    c.image("assets/icons/card/card_remote.png", 96, 56, 2)
+    c.image("assets/icons/card/card_remote.png", 72, 52, 2)
     keys = ["key_camera", "key_page", "key_vol_up", "key_vol_down"]
     x = 32
     for k in keys:
@@ -312,11 +312,36 @@ def card_calendar(c):
     c.text_center(170, "12-17 THU", "1608", MUTED)
 
 
+
+def card_menu(c):
+    """功能选择菜单（选项卡）：横向滚轮 + 图标在上卡名在下 + 光标 + 序号"""
+    # 底：当前正在显示的卡片（时钟）作为背景
+    card_clock(c)
+    # 半透明底板（压得住底图文字）
+    for j in range(48, 180):
+        for i in range(0, W):
+            c.blend(i, j, (0x0A, 0x0C, 0x11), 255)
+    # 三个可见项：上一项 / 当前项 / 下一项（图标 48px，横向滚轮）
+    items = [("card_weather", "天气"), ("card_qr", "扫码"), ("card_woodfish", "木鱼")]
+    xs = [16, 96, 176]
+    for (icon, label), x in zip(items, xs):
+        c.image("assets/icons/card/%s.png" % icon, x, 60, 1)
+        # CJK 16x16 每个字 17px 宽，居中要按 17 算
+        c.text_cjk(x + 24 - len(label) * 17 // 2, 118, label, FG)
+    # 光标：当前项正下方
+    c.image("assets/icons/ui/ui_cursor.png", 108, 142, 1)
+    # 左右提示箭头
+    c.image("assets/icons/ui/ui_arrow_left.png", 0, 88, 1)
+    c.image("assets/icons/ui/ui_arrow_right.png", 216, 88, 1)
+    # 序号
+    c.text_center(198, "3/11", "1206", MUTED)
+
+
 CARDS = [
     (0, "gallery", card_gallery), (1, "clock", card_clock), (2, "weather", card_weather),
     (3, "qr", card_qr), (4, "woodfish", card_woodfish), (5, "wheel", card_wheel),
     (6, "lamp", card_lamp), (7, "remote", card_remote), (8, "notify", card_notify),
-    (9, "timer", card_timer), (10, "calendar", card_calendar),
+    (9, "timer", card_timer), (10, "calendar", card_calendar), (11, "menu", card_menu),
 ]
 
 
