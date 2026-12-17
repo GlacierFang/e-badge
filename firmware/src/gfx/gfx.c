@@ -2,6 +2,7 @@
 #include "fonts.h"
 #include "hal/gc9a01.h"
 #include "res/res_images.h"
+#include "res/font_cjk16.h"
 
 #include <math.h>
 #include <string.h>
