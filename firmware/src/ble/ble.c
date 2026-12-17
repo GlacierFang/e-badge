@@ -222,7 +222,7 @@ void ble_init(void)
     ble_hs_cfg.reset_cb = NULL;
     /* 链路加密：Just Works 绑定（SC），应用层再用 6 位码确认"谁能操作" */
     ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_NO_OUTPUT;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
     ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
     ble_hs_cfg.sm_mitm = 0;
