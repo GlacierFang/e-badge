@@ -1,0 +1,20 @@
+# ---- 固件构建产物 ----
+firmware/.pio/
+firmware/build/
+firmware/dist/
+firmware/mapdist/
+firmware/*.bin
+firmware/*.elf
+firmware/*.map
+
+# ---- App（uni-app / HBuilderX）----
+app/unpackage/
+app/node_modules/
+app/.hbuilderx/
+
+# ---- 本机运行期与临时 ----
+*.bak
+*.bak.*
+*~
+.DS_Store
+.openclaw/
