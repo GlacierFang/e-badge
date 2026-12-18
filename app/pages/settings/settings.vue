@@ -132,6 +132,21 @@ export default {
     },
 
     /* ---- Wi-Fi：直接用 Android WifiManager（uni.startWifi 在部分环境/基础库里不存在） ---- */
+    /* 手机 Wi-Fi 总开关：没开时 startScan 直接返回 false（Android 10+ 也不允许 App 自己开） */
+    isWifiEnabled() {
+      // #ifdef APP-PLUS
+      try {
+        const main = plus.android.runtimeMainActivity()
+        const Context = plus.android.importClass('android.content.Context')
+        const wifi = main.getSystemService(Context.WIFI_SERVICE)
+        plus.android.importClass(wifi)
+        return !!wifi.isWifiEnabled()
+      } catch (e) { return true }
+      // #endif
+      // #ifndef APP-PLUS
+      return false
+      // #endif
+    },
     /* 用 WifiManager 取一次扫描结果（不保证已经有，可能返回空） */
     readScanList() {
       const main = plus.android.runtimeMainActivity()
@@ -181,13 +196,17 @@ export default {
         this.wifiMsg = '系统定位开关没开：下拉状态栏打开「位置信息」后再点扫描'
         return
       }
+      if (!this.isWifiEnabled()) {
+        this.wifiScanning = false
+        this.wifiMsg = '手机 Wi-Fi 开关没开：先在状态栏/系统设置里打开 Wi-Fi，再回来点扫描'
+        return
+      }
       try {
         const main = plus.android.runtimeMainActivity()
         const Context = plus.android.importClass('android.content.Context')
         plus.android.importClass('android.net.wifi.WifiManager')
         const wifi = main.getSystemService(Context.WIFI_SERVICE)
         plus.android.importClass(wifi)
-        try { if (!wifi.isWifiEnabled()) wifi.setWifiEnabled(true) } catch (e3) { /* ignore */ }
         let started = false
         try { started = !!wifi.startScan() } catch (e4) { /* ignore */ }
         /* 扫描是异步的：结果要等系统广播；轮询最多 6 秒 */
@@ -199,7 +218,9 @@ export default {
         this.wifiList = list
         this.wifiScanning = false
         if (!list.length) {
-          this.wifiMsg = '没扫到网络（定位已开、权限已给）。可稍等再点，或手动填 SSID' + (started ? '' : '；startScan 返回 false')
+          this.wifiMsg = started
+            ? '没扫到网络（定位/Wi-Fi 开关都已开）。可稍等 10 秒再点，或手动填 SSID'
+            : 'startScan 返回 false（系统拒绝了本次扫描，可能被限流）：稍等 10 秒再点，或手动填 SSID'
         }
       } catch (e) {
         this.wifiScanning = false

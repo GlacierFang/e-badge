@@ -7,15 +7,15 @@
  *  - 不做 iOS 分支，也不依赖 uni.authorize 那套（它盖不住蓝牙/附近设备）。
  */
 
-export function sdkInt() {
+/* Android 大版本号（10/11/12/13/14...）—— 用 plus.os.version 的字符串，比 importClass('android.os.Build$VERSION').SDK_INT 可靠 */
+export function androidRelease() {
   // #ifdef APP-PLUS
   try {
-    return plus.android.importClass('android.os.Build$VERSION').SDK_INT || 0
-  } catch (e) { return 0 }
+    const v = parseFloat(plus.os.version)
+    if (v > 0) return Math.floor(v)
+  } catch (e) { /* fallthrough */ }
   // #endif
-  // #ifndef APP-PLUS
   return 0
-  // #endif
 }
 
 export function isGranted(name) {
@@ -33,8 +33,8 @@ export function isGranted(name) {
 
 /* 蓝牙权限：Android 12+ 用 BLUETOOTH_SCAN/CONNECT；11 及以下用旧蓝牙权限 + 定位 */
 export function blePermissions() {
-  const sdk = sdkInt()
-  if (sdk >= 31) {
+  const rel = androidRelease()
+  if (rel >= 12) {
     return ['android.permission.BLUETOOTH_SCAN', 'android.permission.BLUETOOTH_CONNECT']
   }
   return [
@@ -46,9 +46,9 @@ export function blePermissions() {
 
 /* Wi-Fi 扫描权限：13+ 要 NEARBY_WIFI_DEVICES；各版本都要定位（精确+粗略） */
 export function wifiPermissions() {
-  const sdk = sdkInt()
+  const rel = androidRelease()
   const list = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION']
-  if (sdk >= 33) list.unshift('android.permission.NEARBY_WIFI_DEVICES')
+  if (rel >= 13) list.unshift('android.permission.NEARBY_WIFI_DEVICES')
   return list
 }
 

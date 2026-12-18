@@ -66,7 +66,7 @@
       <text class="h">Wi-Fi 配网（可选）</text>
       <text>· 手机不在身边 / 蓝牙没连时，设备可以自己连 Wi-Fi 取天气和 NTP 对时。</text>
       <text>· App「设置」→ 扫一扫附近的 Wi-Fi（或「用手机当前网络」）→ 输密码 → 下发。</text>
-      <text>· ESP32-C3 只支持 2.4GHz；扫描需要「位置信息」权限且系统定位开关要打开。扫不到就手动填 SSID。</text>
+      <text>· ESP32-C3 只支持 2.4GHz；扫描要求：手机 Wi-Fi 开关已打开 + 「位置信息」权限 + 系统定位开关已开。扫不到就手动填 SSID。</text>
       <text class="muted">有蓝牙时优先用蓝牙推的数据，Wi-Fi 只是兜底。</text>
     </view>
 
