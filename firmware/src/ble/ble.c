@@ -162,8 +162,7 @@ static int gap_event(struct ble_gap_event *event, void *arg);
 static void start_adv(void)
 {
     static const char *name = "E-Badge";
-    static const ble_uuid16_t hid_uuid = BLE_UUID16_INIT(0x1812);
-    static const ble_uuid16_t *uuids16[1] = { &hid_uuid };
+    static const ble_uuid16_t uuids16[1] = { BLE_UUID16_INIT(0x1812) };
     struct ble_hs_adv_fields fields;
     memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_DISC_LTD;
