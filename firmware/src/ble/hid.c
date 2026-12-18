@@ -114,19 +114,19 @@ static const struct ble_gatt_svc_def HID_SVCS[] = {
             {
                 .uuid = &UUID_HID_INFO.u,
                 .access_cb = hid_read_info,
-                .val = { .len = 0 },
+
                 .flags = BLE_GATT_CHR_F_READ,
             },
             {
                 .uuid = &UUID_HID_RPTMAP.u,
                 .access_cb = hid_read_map,
-                .val = { .len = 0 },
+
                 .flags = BLE_GATT_CHR_F_READ,
             },
             {
                 .uuid = &UUID_HID_RPT.u,
                 .access_cb = hid_report_cb,
-                .val = { .len = 0 },
+
                 .flags = BLE_GATT_CHR_F_NOTIFY,
             },
             { 0 },
