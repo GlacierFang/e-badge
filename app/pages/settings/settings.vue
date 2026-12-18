@@ -134,6 +134,21 @@ export default {
     },
 
     /* ---- Wi-Fi：直接用 Android WifiManager（uni.startWifi 在部分环境/基础库里不存在） ---- */
+    /* 系统定位总开关：没开的话 Android 10+ 扫描直接给空列表且不报错 */
+    isLocationOn() {
+      // #ifdef APP-PLUS
+      try {
+        const main = plus.android.runtimeMainActivity()
+        const Context = plus.android.importClass('android.content.Context')
+        const lm = main.getSystemService(Context.LOCATION_SERVICE)
+        plus.android.importClass(lm)
+        return !!lm.isLocationEnabled()
+      } catch (e) { return true }
+      // #endif
+      // #ifndef APP-PLUS
+      return false
+      // #endif
+    },
     /* 手机 Wi-Fi 总开关：没开时 startScan 直接返回 false（Android 10+ 也不允许 App 自己开） */
     isWifiEnabled() {
       // #ifdef APP-PLUS
