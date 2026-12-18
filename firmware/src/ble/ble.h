@@ -29,5 +29,10 @@ void ble_tick(uint32_t now_ms);
 
 /* 收到 App 的包 -> 交给应用处理（在 BLE 任务里调用） */
 void ble_on_packet(const proto_pkt_t *pkt);
+/* 状态快照（App 显示真实数据用） */
+void ble_send_state(void);
+/* 当前显示的卡片（状态快照里带） */
+void ble_set_current_card(int card_id);
+int  ble_current_card(void);
 
 #endif /* BLE_H */

@@ -1,6 +1,7 @@
 #include "ble.h"
 #include "cards/cards.h"
 #include "ble/hid.h"
+#include "store/photo_store.h"
 
 #include "esp_log.h"
 #include "esp_random.h"
@@ -125,6 +126,19 @@ static void send_hello(void)
     char json[192];
     snprintf(json, sizeof(json), "{\"fw\":\"0.1.0\",\"proto\":1,\"card\":%d,\"name\":\"E-Badge\",\"supportedMask\":%d,\"enabledMask\":%d}", 0, 0x7FF, 0x7FF);
     ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
+}
+
+
+/* 状态快照：App 拿它显示真实数据（当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数） */
+void ble_send_state(void)
+{
+    char json[224];
+    snprintf(json, sizeof(json),
+        "{"card":%d,"merit":%d,"timerLeft":%d,"timerRun":%d,"
+        ""lamp":%d,"photos":%d,"interval":%d,"hidKey":%d}",
+        s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
+        g_state.lamp_effect, photo_count(), g_state.gallery_interval, g_state.hid_key);
+    ble_send(PKG_STATE, (const uint8_t *)json, (int)strlen(json));
 }
 
 /* ---------------- GAP 事件 ---------------- */
@@ -273,4 +287,5 @@ void ble_tick(uint32_t now_ms)
     s_last_hb = now_ms;
     uint8_t hb[3] = { 87, 200, 0 };
     ble_send(PKG_HEARTBEAT, hb, 3);
+    ble_send_state();
 }

@@ -24,6 +24,7 @@
 #define PKG_NET_STATUS    0x06
 #define PKG_WIFI_CRED     0x07
 #define PKG_AUTH_RESULT   0x08
+#define PKG_STATE         0x09
 
 #define PKG_SET_TIME      0x10
 #define PKG_SET_WEATHER   0x11

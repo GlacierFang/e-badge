@@ -16,7 +16,7 @@
     <!-- 木鱼 -->
     <view class="card row between">
       <text>木鱼功德</text>
-      <text class="accent">{{ merit }}</text>
+      <text class="accent">{{ realMerit }}</text>
     </view>
 
     <!-- 转盘选项 -->
@@ -53,13 +53,13 @@
 
 <script>
 import { setCardsMask, setWheel, setLamp } from '../../utils/protocol.js'
-import { send } from '../../utils/ble.js'
+import { send, state } from '../../utils/ble.js'
 
 export default {
   data() {
     return {
       mask: 0b000011111,
-      merit: 1024,
+      merit: 0,
       wheel: ['今天吃火锅', '加个鸡腿', '再来一次'],
       effect: 1,
       color: '#FFC24B',
@@ -76,6 +76,11 @@ export default {
         { id: 9, name: '倒计时' }, { id: 10, name: '日历' },
       ],
     }
+  },
+  computed: {
+    realMerit() {
+      return state.status && state.status.merit != null ? state.status.merit : this.merit
+    },
   },
   methods: {
     onMask(e) {

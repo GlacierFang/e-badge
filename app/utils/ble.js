@@ -24,6 +24,7 @@ export const state = {
   currentCard: -1,
   supportedMask: 0,
   authed: false,
+  status: {},          // 设备状态快照（0x09 STATE）
   enabledMask: 0,
 }
 
@@ -121,6 +122,9 @@ export function onNotify() {
     if (pkt.type === 0x03) {
       state.battery = pkt.payload[0]
       state.freeKb = pkt.payload[1] | (pkt.payload[2] << 8)
+    } else if (pkt.type === 0x09 && pkt.json) {
+      // 设备状态快照：当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数
+      state.status = pkt.json
     } else if (pkt.type === 0x08) {
       // AUTH_RESULT: 0 成功 / 1 码错 / 2 未认证
       state.authed = (pkt.payload[0] === 0)
