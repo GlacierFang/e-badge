@@ -119,6 +119,7 @@ export default {
           this.progress = 100
           this.sending = false
           this.msg = '已下发 ' + name
+          this.rememberLocal(name, this.src)
           return
         }
         const end = Math.min(off + CHUNK, bytes.length)
