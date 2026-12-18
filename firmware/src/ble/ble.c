@@ -37,6 +37,7 @@ static uint8_t  s_own_addr_type;
 static int  s_connected = 0;
 static int  s_authed = 0;
 static char s_pin[8];
+static int s_current_card = 0;
 static uint32_t s_last_hb = 0;
 
 static void load_pin(void)
@@ -130,6 +131,16 @@ static void send_hello(void)
 
 
 /* 状态快照：App 拿它显示真实数据（当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数） */
+void ble_set_current_card(int card_id)
+{
+    s_current_card = card_id;
+}
+
+int ble_current_card(void)
+{
+    return s_current_card;
+}
+
 void ble_send_state(void)
 {
     char json[224];

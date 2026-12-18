@@ -48,6 +48,8 @@ static void exit_menu(int to_card)
 void ui_set_card(int card_id)
 {
     exit_menu(card_id);
+    ble_set_current_card(card_id);
+    ble_send_state();
     ESP_LOGI(TAG, "切到卡 %d", card_id);
 }
 
