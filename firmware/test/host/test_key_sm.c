@@ -70,6 +70,40 @@ int main(void)
     expect("稀疏轮询 单击不丢", single, 1, 1, KEY_EV_CLICK, 30);
     expect("稀疏轮询 长按不丢", lng, 1, 1, KEY_EV_LONG, 30);
 
+    /* ---- 时序边界：双击窗口按「松开 -> 下一次按下」算，不被第二次按住时长吃掉 ---- */
+    {
+        press_t slow_dbl[] = { {100, 60}, {200, 400} };   /* 第二下按住 400ms */
+        expect("慢速双击(第二下 400ms) -> DOUBLE", slow_dbl, 2, 1, KEY_EV_DOUBLE, 10);
+
+        press_t click_then_hold[] = { {100, 60}, {200, 700} }; /* 单击后第二下长按 */
+        expect("单击后长按 -> 只发 LONG（不先补 CLICK）", click_then_hold, 2, 1, KEY_EV_LONG, 10);
+
+        press_t dbl_250[] = { {100, 60}, {430, 60} };     /* 松开->按下 间隔 250ms */
+        expect("双击间隔 250ms -> DOUBLE", dbl_250, 2, 1, KEY_EV_DOUBLE, 10);
+
+        press_t dbl_350[] = { {100, 60}, {530, 60} };     /* 间隔 350ms -> 两次单击 */
+        expect("间隔 350ms -> 两次 CLICK", dbl_350, 2, 2, KEY_EV_CLICK, 10);
+
+        press_t triple[] = { {100, 60}, {200, 60}, {400, 60} };
+        expect("三击 -> DOUBLE + CLICK", triple, 3, 2, KEY_EV_DOUBLE, 10);
+
+        press_t single_btn_hold[] = { {100, 440} };       /* 440ms 的按住不算长按，算单击 */
+        expect("按住 440ms -> 单击", single_btn_hold, 1, 1, KEY_EV_CLICK, 10);
+    }
+
+    /* ---- 长按必须在按住到 600ms 时就发，不等松手 ---- */
+    {
+        key_sm_t sm; key_sm_init(&sm, 1);
+        uint32_t long_at = 0;
+        for (uint32_t t = 0; t <= 900; t += 10) {
+            int lvl = (t >= 100 && t < 900) ? 0 : 1;
+            key_event_t ev = key_sm_feed(&sm, lvl, t);
+            if (ev == KEY_EV_LONG && !long_at) long_at = t;
+        }
+        if (long_at == 0 || long_at > 760) { printf("FAIL 长按触发时刻=%u (want <=760)\n", long_at); fails++; }
+        else printf("ok   长按在按住 600ms 左右触发 (t=%u)\n", long_at);
+    }
+
     if (fails) {
         printf("%d failed", fails);
         puts("");

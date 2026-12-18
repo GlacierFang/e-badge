@@ -14,10 +14,6 @@
         <text>固件版本</text>
         <text class="muted">{{ fw || '未知' }}</text>
       </view>
-      <view class="row between">
-        <text>协议版本</text>
-        <text class="muted">v0.1</text>
-      </view>
     </view>
 
     <view class="card">
@@ -68,16 +64,6 @@
       <view class="btn" @click="saveWifi">保存并下发</view>
     </view>
 
-    <view class="card">
-      <view class="row between">
-        <text>协议日志</text>
-        <text class="accent" @click="showLog = !showLog">{{ showLog ? '隐藏' : '显示' }}</text>
-      </view>
-      <scroll-view v-if="showLog" scroll-y style="height:220px">
-        <text v-for="(l, i) in logs" :key="i" class="log">{{ l }}</text>
-      </scroll-view>
-    </view>
-
     <view class="card muted">
       <text>小徽章 · 电子吧唧 E-Badge 遥控端</text>
     </view>
@@ -85,7 +71,7 @@
 </template>
 
 <script>
-import { send, onPacket } from '../../utils/ble.js'
+import { send } from '../../utils/ble.js'
 import { setWifi, setIdle } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
 import { setCity, getCity } from '../../utils/push.js'
@@ -93,7 +79,7 @@ import { setCity, getCity } from '../../utils/push.js'
 export default {
   data() {
     return {
-      deviceName: '', fw: '', ssid: '', pwd: '', showLog: false, logs: [],
+      deviceName: '', fw: '', ssid: '', pwd: '',
       idle: 60,
       city: { name: '', lat: 0, lon: 0 },
       cityQuery: '',
@@ -108,15 +94,8 @@ export default {
     }
   },
   created() {
-    onPacket(pkt => {
-      this.logs.unshift('[' + new Date().toLocaleTimeString() + '] type=0x' + pkt.type.toString(16))
-      if (this.logs.length > 100) this.logs.pop()
-    })
     const c = getCity()
     if (c) this.city = c
-  },
-  onUnload() {
-    if (typeof uni.offGetWifiList === 'function') uni.offGetWifiList()
   },
   methods: {
     openHelp() {
@@ -163,6 +142,44 @@ export default {
       return Promise.resolve(false)
       // #endif
     },
+    /* 系统定位总开关：没开的话 Android 10+ 扫描直接给空列表且不报错 */
+    isLocationOn() {
+      // #ifdef APP-PLUS
+      try {
+        const main = plus.android.runtimeMainActivity()
+        const Context = plus.android.importClass('android.content.Context')
+        const lm = main.getSystemService(Context.LOCATION_SERVICE)
+        plus.android.importClass(lm)
+        return !!lm.isLocationEnabled()
+      } catch (e) { return true }
+      // #endif
+      // #ifndef APP-PLUS
+      return false
+      // #endif
+    },
+    /* 用 WifiManager 取一次扫描结果（不保证已经有，可能返回空） */
+    readScanList() {
+      const main = plus.android.runtimeMainActivity()
+      const Context = plus.android.importClass('android.content.Context')
+      plus.android.importClass('android.net.wifi.WifiManager')
+      plus.android.importClass('android.net.wifi.ScanResult')
+      plus.android.importClass('java.util.List')
+      const wifi = main.getSystemService(Context.WIFI_SERVICE)
+      plus.android.importClass(wifi)
+      const results = wifi.getScanResults ? wifi.getScanResults() : null
+      const n = results ? results.size() : 0
+      const seen = {}
+      const list = []
+      for (let i = 0; i < n; i++) {
+        const r = results.get(i)
+        const ssid = r.SSID
+        if (!ssid || seen[ssid]) continue
+        seen[ssid] = 1
+        list.push({ SSID: ssid, signalStrength: r.level })
+      }
+      list.sort((a, b) => b.signalStrength - a.signalStrength)
+      return list
+    },
     async scanWifi() {
       this.wifiMsg = ''
       this.wifiList = []
@@ -178,32 +195,31 @@ export default {
         this.wifiMsg = '缺少定位权限：系统设置→应用→小徽章→权限→位置信息 设为允许'
         return
       }
+      if (!this.isLocationOn()) {
+        this.wifiScanning = false
+        this.wifiMsg = '系统定位开关没开：下拉状态栏打开「位置信息」后再点扫描'
+        return
+      }
       try {
         const main = plus.android.runtimeMainActivity()
         const Context = plus.android.importClass('android.content.Context')
         plus.android.importClass('android.net.wifi.WifiManager')
-        plus.android.importClass('android.net.wifi.ScanResult')
-        plus.android.importClass('java.util.List')
         const wifi = main.getSystemService(Context.WIFI_SERVICE)
         plus.android.importClass(wifi)
         try { if (!wifi.isWifiEnabled()) wifi.setWifiEnabled(true) } catch (e3) { /* ignore */ }
-        wifi.startScan()
-        await new Promise(r => setTimeout(r, 1500))
-        const results = wifi.getScanResults()
-        const n = results ? results.size() : 0
-        const seen = {}
-        const list = []
-        for (let i = 0; i < n; i++) {
-          const r = results.get(i)
-          const ssid = r.SSID
-          if (!ssid || seen[ssid]) continue
-          seen[ssid] = 1
-          list.push({ SSID: ssid, signalStrength: r.level })
+        let started = false
+        try { started = !!wifi.startScan() } catch (e4) { /* ignore */ }
+        /* 扫描是异步的：结果要等系统广播；轮询最多 6 秒 */
+        let list = []
+        for (let k = 0; k < 12 && !list.length; k++) {
+          await new Promise(r => setTimeout(r, 500))
+          list = this.readScanList()
         }
-        list.sort((a, b) => b.signalStrength - a.signalStrength)
         this.wifiList = list
         this.wifiScanning = false
-        if (!list.length) this.wifiMsg = '没扫到网络：确认系统定位已打开、已授权位置权限'
+        if (!list.length) {
+          this.wifiMsg = '没扫到网络（定位已开、权限已给）。可稍等再点，或手动填 SSID' + (started ? '' : '；startScan 返回 false')
+        }
       } catch (e) {
         this.wifiScanning = false
         this.wifiMsg = '扫描失败：' + ((e && e.message) || e)
@@ -219,6 +235,7 @@ export default {
       // #ifdef APP-PLUS
       const ok = await this.requestLocPerm()
       if (!ok) { this.wifiMsg = '缺少定位权限：系统设置→应用→小徽章→权限→位置信息 设为允许'; return }
+      if (!this.isLocationOn()) { this.wifiMsg = '系统定位开关没开：打开「位置信息」后才读得到当前网络'; return }
       try {
         const main = plus.android.runtimeMainActivity()
         const Context = plus.android.importClass('android.content.Context')
@@ -260,18 +277,18 @@ export default {
 <style scoped>
 .page { padding: 16px; }
 .card { margin-bottom: 16px; }
-.inp { border-bottom: 1px solid #333B4A; padding: 10px 0; margin: 12px 0; }
-.log { display: block; font-size: 11px; color: #8A94A6; }
+.inp { border-bottom: 1px solid #2A2C33; padding: 10px 0; margin: 12px 0; }
+.log { display: block; font-size: 11px; color: #8E919B; }
 .chip {
   padding: 4px 10px; margin-left: 8px; border-radius: 12px;
-  background: #232936; color: #8A94A6; font-size: 12px;
+  background: #22242A; color: #8E919B; font-size: 12px;
 }
 .chip.on { background: #FFC24B; color: #1A1206; }
 .wbuttons { margin-top: 12px; }
 .wbuttons .chip:first-child { margin-left: 0; }
 .wlist { margin: 10px 0; max-height: 220px; overflow-y: auto; }
-.wlist .item { padding: 8px 0; border-bottom: 1px solid #232936; }
+.wlist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 .warn { display: block; color: #FF6B6B; font-size: 12px; margin-top: 8px; }
 .citylist { margin: 8px 0; }
-.citylist .item { padding: 8px 0; border-bottom: 1px solid #232936; }
+.citylist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 </style>

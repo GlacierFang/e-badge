@@ -30,7 +30,6 @@ export const PKG = {
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
   DEL_PHOTO: 0x1E,
-  SET_TIMER: 0x1F,
   AUTH: 0x1A,
   AUTH_RESULT: 0x08,
 }
@@ -150,12 +149,6 @@ export function auth(pin) {
 /* 通知/歌词文本 */
 export function setNotice(text) {
   return encode(PKG.SET_TEXT, new TextEncoder().encode(JSON.stringify({ text: String(text) })))
-}
-
-/* 倒计时：设定总秒数（设备上开始/暂停由按键控制） */
-export function setTimer(totalSec) {
-  return encode(PKG.SET_TIMER, new Uint8Array([
-    (totalSec >> 8) & 0xff, totalSec & 0xff ]))
 }
 
 /* 删除设备上的某张图 */

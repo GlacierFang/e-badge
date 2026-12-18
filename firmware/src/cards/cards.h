@@ -22,6 +22,7 @@ typedef struct {
     void (*tick)(uint32_t now_ms);
     void (*click)(void);
     void (*dbl)(void);
+    void (*longp)(void);   /* 卡片级长按（非空则长按不熄屏，改调它） */
 } card_t;
 
 extern const card_t g_cards[CARD_COUNT];

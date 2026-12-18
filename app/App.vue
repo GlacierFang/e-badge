@@ -13,16 +13,17 @@ export default {
 <style>
 /* 小徽章 —— 深色主题 + 琥珀强调色；一切预览都是圆的 */
 page {
-  background-color: #0E1116;
-  color: #E8ECF2;
+  background-color: #0F1012;
+  color: #F2F3F5;
   font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
 }
 .card {
-  background: #171B22;
-  border-radius: 20px;
+  background: #18191C;
+  border: 1px solid #2A2C33;
+  border-radius: 16px;
   padding: 16px;
 }
-.muted { color: #8A94A6; }
+.muted { color: #8E919B; }
 .accent { color: #FFC24B; }
 .row { display: flex; align-items: center; }
 .between { justify-content: space-between; }
@@ -37,7 +38,7 @@ page {
 }
 .btn.ghost {
   background: #232936;
-  color: #E8ECF2;
+  color: #F2F3F5;
 }
 .circle {
   border-radius: 50%;

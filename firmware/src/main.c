@@ -107,6 +107,8 @@ void app_main(void)
                 case EV_LONG:
                     if (menu_is_open()) {
                         exit_menu(s_menu_sel);   /* 菜单里长按 = 确认进入 */
+                    } else if (g_cards[s_card].longp) {
+                        g_cards[s_card].longp();   /* 卡片自带长按动作（倒计时：换档位） */
                     } else {
                         lcd_sleep();
                         s_screen_off = 1;

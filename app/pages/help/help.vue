@@ -11,6 +11,7 @@
         <view class="tr"><text class="c1">菜单里</text><text class="c2">下一项</text><text class="c3">上一项</text><text class="c4">确认进入</text></view>
       </view>
       <text class="muted">熄屏后按任意一下只唤醒，不会误触发动作。长按不松手从熄屏里醒来也一样。</text>
+      <text class="muted">例外：倒计时卡上长按 = 换时长（不熄屏）；要熄屏请先双击回菜单再长按。</text>
     </view>
 
     <view class="card">
@@ -49,8 +50,8 @@
 
     <view class="card">
       <text class="h">倒计时</text>
-      <text>· 在 App「卡片」页选时长（5/25/45/90 分钟）。</text>
-      <text>· 设备倒计时卡：单击 = 开始/暂停；双击 = 回菜单。到 0 自动停。</text>
+      <text>· 设备倒计时卡：单击 = 开始/暂停；双击 = 回菜单；长按 = 换时长（5→25→45→90 分钟循环）。</text>
+      <text>· 到 0 自动停。</text>
     </view>
 
     <view class="card">
@@ -65,7 +66,7 @@
       <text class="h">Wi-Fi 配网（可选）</text>
       <text>· 手机不在身边 / 蓝牙没连时，设备可以自己连 Wi-Fi 取天气和 NTP 对时。</text>
       <text>· App「设置」→ 扫一扫附近的 Wi-Fi（或「用手机当前网络」）→ 输密码 → 下发。</text>
-      <text>· ESP32-C3 只支持 2.4GHz；扫描要系统定位权限。扫不到就手动填 SSID。</text>
+      <text>· ESP32-C3 只支持 2.4GHz；扫描需要「位置信息」权限且系统定位开关要打开。扫不到就手动填 SSID。</text>
       <text class="muted">有蓝牙时优先用蓝牙推的数据，Wi-Fi 只是兜底。</text>
     </view>
 
@@ -96,7 +97,7 @@ export default {
         { name: '氛围灯', desc: '单击换效果；双击回菜单' },
         { name: '遥控器', desc: '单击=相机快门发给手机；双击回菜单' },
         { name: '通知', desc: '显示 App 发来的短文本；单击打开菜单' },
-        { name: '倒计时', desc: '单击开始/暂停；双击回菜单' },
+        { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },
       ],
     }
@@ -108,11 +109,11 @@ export default {
 .page { padding: 16px; }
 .card { margin-bottom: 14px; }
 .card text { display: block; font-size: 13px; line-height: 22px; color: #C8CFDA; }
-.h { font-size: 15px !important; font-weight: 600; color: #E8ECF2 !important; margin-bottom: 6px; }
-.muted { color: #8A94A6 !important; font-size: 12px !important; }
+.h { font-size: 15px !important; font-weight: 600; color: #F2F3F5 !important; margin-bottom: 6px; }
+.muted { color: #8E919B !important; font-size: 12px !important; }
 .tbl { margin: 8px 0; }
-.tr { display: flex; padding: 6px 0; border-bottom: 1px solid #232936; }
-.th text { color: #8A94A6 !important; font-size: 12px !important; }
+.tr { display: flex; padding: 6px 0; border-bottom: 1px solid #22242A; }
+.th text { color: #8E919B !important; font-size: 12px !important; }
 .tr text { font-size: 12px !important; }
 .c1 { flex: 1.6; }
 .c2 { flex: 1; }

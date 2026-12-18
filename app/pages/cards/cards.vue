@@ -1,15 +1,5 @@
 <template>
   <view class="page">
-    <!-- 倒计时 -->
-    <view id="sec-timer" class="card">
-      <text>倒计时时长</text>
-      <view class="row effects">
-        <text v-for="m in timerPresets" :key="m.v" class="chip"
-              :class="{ on: timerMin === m.v }" @click="pickTimer(m.v)">{{ m.name }}</text>
-      </view>
-      <text class="muted">设备上单击开始/暂停，双击回菜单。</text>
-    </view>
-
     <!-- 通知文本 -->
     <view id="sec-notify" class="card">
       <text>发一条通知（显示在通知卡）</text>
@@ -34,20 +24,14 @@
                 @change="onBrightness" />
         <text class="accent">{{ brightness }}</text>
       </view>
-      <text class="muted">在设备氛围灯卡上单击切换效果。</text>
-    </view>
-
-    <!-- 木鱼（只读展示） -->
-    <view class="card row between">
-      <text>木鱼功德</text>
-      <text class="accent">{{ realMerit }}</text>
+      <text class="muted">在设备氛围灯卡上单击切换效果；倒计时档位在设备上长按切换。</text>
     </view>
   </view>
 </template>
 
 <script>
-import { setLamp, setNotice, setTimer } from '../../utils/protocol.js'
-import { send, state } from '../../utils/ble.js'
+import { setLamp, setNotice } from '../../utils/protocol.js'
+import { send } from '../../utils/ble.js'
 
 /* 通知单行宽 240 - 左右各 14 = 212px：汉字 17px、ASCII 9px */
 const NOTICE_MAX_W = 212
@@ -62,13 +46,8 @@ export default {
     return {
       notice: '',
       effect: 1,
-      timerMin: 25,
       color: '#FFC24B',
       brightness: 80,
-      timerPresets: [
-        { name: '25分钟', v: 25 }, { name: '45分钟', v: 45 },
-        { name: '5分钟', v: 5 }, { name: '90分钟', v: 90 },
-      ],
       effects: [
         { name: '纯色', v: 0 }, { name: '呼吸', v: 1 }, { name: '跑马', v: 2 },
         { name: '渐变', v: 3 }, { name: '彩虹', v: 4 }, { name: '脉冲', v: 5 },
@@ -76,23 +55,7 @@ export default {
       colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF', '#FF6B6B'],
     }
   },
-  computed: {
-    realMerit() {
-      return state.status && state.status.merit != null ? state.status.merit : 0
-    },
-  },
-  onLoad(options) {
-    if (options && options.card) {
-      setTimeout(() => {
-        uni.pageScrollTo({ selector: '#sec-' + options.card, duration: 200, fail: () => {} })
-      }, 300)
-    }
-  },
   methods: {
-    pickTimer(min) {
-      this.timerMin = min
-      send(setTimer(min * 60)).catch(() => {})
-    },
     sendNotice() {
       const t = (this.notice || '').trim()
       if (!t) return uni.showToast({ title: '写点什么', icon: 'none' })
@@ -127,11 +90,11 @@ export default {
 <style scoped>
 .page { padding: 16px; }
 .card { margin-bottom: 16px; }
-.inp { border-bottom: 1px solid #333B4A; padding: 6px 0; margin-right: 12px; }
+.inp { border-bottom: 1px solid #2A2C33; padding: 6px 0; margin-right: 12px; }
 .effects { margin-top: 12px; flex-wrap: wrap; }
 .chip {
   padding: 6px 12px; margin: 0 8px 8px 0; border-radius: 14px;
-  background: #232936; color: #8A94A6; font-size: 13px;
+  background: #22242A; color: #8E919B; font-size: 13px;
 }
 .chip.on { background: #FFC24B; color: #1A1206; }
 .swatches { margin-top: 12px; }

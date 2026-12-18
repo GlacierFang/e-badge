@@ -8,6 +8,7 @@
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
 
+#include "esp_log.h"
 #include <esp_timer.h>
 #include <math.h>
 #include <stdio.h>
@@ -337,11 +338,28 @@ static void timer_render(void)
     char m[40];
     snprintf(m, sizeof(m), "%d min", total / 60);
     gfx_text_ascii_center(170, m, &font_6x12, gfx_pal_muted());
+    gfx_text_cjk_center(190, "长按换时长", gfx_pal_muted());
 }
 static void timer_click(void)
 {
     g_state.timer_running = !g_state.timer_running;
     s_last_tick = (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+/* 倒计时卡长按：在预设档位里循环（5 -> 25 -> 45 -> 90 -> 5 分钟），不用手机设 */
+static void timer_long(void)
+{
+    static const int preset[4] = { 5, 25, 45, 90 };
+    int cur = g_state.timer_total / 60;
+    int next = preset[0];
+    for (int i = 0; i < 4; i++) {
+        if (preset[i] > cur) { next = preset[i]; break; }
+    }
+    g_state.timer_total = next * 60;
+    g_state.timer_left = next * 60;
+    g_state.timer_running = 0;
+    s_last_tick = (uint32_t)(esp_timer_get_time() / 1000);
+    ESP_LOGI("ebadge", "倒计时档位 -> %d 分钟", next);
 }
 static void timer_tick(uint32_t now)
 {
@@ -400,17 +418,17 @@ static void calendar_render(void)
 /* ---------------- 卡片表 ---------------- */
 
 const card_t g_cards[CARD_COUNT] = {
-    { gallery_render, gallery_tick, gallery_click, NULL },
-    { clock_render,  NULL,        NULL,         NULL },
-    { weather_render, NULL,       NULL,         NULL },
-    { qr_render,    NULL,        NULL,         NULL },
-    { woodfish_render, NULL,     woodfish_click, NULL },
-    { wheel_render, NULL,        wheel_click,  NULL },
-    { lamp_render,  NULL,        lamp_click,   NULL },
-    { remote_render,NULL,        remote_click, NULL },
-    { notify_render,NULL,        NULL,         NULL },
-    { timer_render, timer_tick,  timer_click,  NULL },
-    { calendar_render, NULL,     NULL,         NULL },
+    { gallery_render, gallery_tick, gallery_click, NULL, NULL },
+    { clock_render,  NULL,        NULL,         NULL, NULL },
+    { weather_render, NULL,       NULL,         NULL, NULL },
+    { qr_render,    NULL,        NULL,         NULL, NULL },
+    { woodfish_render, NULL,     woodfish_click, NULL, NULL },
+    { wheel_render, NULL,        wheel_click,  NULL, NULL },
+    { lamp_render,  NULL,        lamp_click,   NULL, NULL },
+    { remote_render,NULL,        remote_click, NULL, NULL },
+    { notify_render,NULL,        NULL,         NULL, NULL },
+    { timer_render, timer_tick,  timer_click,  NULL, timer_long },
+    { calendar_render, NULL,     NULL,         NULL, NULL },
 };
 
 /* ---------------- 菜单（覆盖层） ---------------- */

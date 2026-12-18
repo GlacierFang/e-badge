@@ -102,7 +102,7 @@ export default {
 .cell { width: 33.33%; text-align: center; margin-bottom: 16px; }
 .cell.empty { opacity: 0.7; }
 .thumb { width: 96px; height: 96px; }
-.add { border: 2px dashed #333B4A; color: #8A94A6; font-size: 28px; }
+.add { border: 2px dashed #2A2C33; color: #8E919B; font-size: 28px; }
 .name { font-size: 11px; display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tip { font-size: 12px; margin-top: 8px; }
 </style>
