@@ -74,7 +74,7 @@
 
 <script>
 import { send } from '../../utils/ble.js'
-import { requestPermissions, wifiPermissions, openAppSettings, androidRelease } from '../../utils/android-perm.js'
+import { requestPermissions, wifiPermissions, openAppSettings, androidRelease, isGranted } from '../../utils/android-perm.js'
 import { setWifi, setIdle } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
 import { setCity, getCity } from '../../utils/push.js'
@@ -174,10 +174,15 @@ export default {
       plus.android.importClass('java.util.List')
       const wifi = main.getSystemService(Context.WIFI_SERVICE)
       plus.android.importClass(wifi)
-      const results = wifi.getScanResults ? wifi.getScanResults() : null
+      let results = null
+      try { results = wifi.getScanResults() } catch (e) { results = null }
+      if (!results) {
+        try { results = plus.android.invoke(wifi, 'getScanResults') } catch (e) { results = null }
+      }
       if (!results) return { list: [], total: -1 }
       let n = 0
       try { n = results.size() } catch (e) { n = -2 }
+      if (n === -2) { try { n = plus.android.invoke(results, 'size') } catch (e) { n = -2 } }
       const attr = (o, k) => {
         let v = null
         try { v = plus.android.getAttribute(o, k) } catch (e) { v = null }
@@ -275,7 +280,9 @@ export default {
         this.wifiList = list
         this.wifiScanning = false
         const rel = androidRelease()
-        this.wifiDiag = '诊断: Android ' + rel + ' | startScan=' + String(started) + ' (' + startType + ') | 广播=' + gotBroadcast + ' | 原始=' + total + ' | 结果=' + list.length + ' | 已授权=' + pr.granted.length
+        const hasWifiState = isGranted('android.permission.ACCESS_WIFI_STATE')
+        const hasChangeWifi = isGranted('android.permission.CHANGE_WIFI_STATE')
+        this.wifiDiag = '诊断: Android ' + rel + ' | startScan=' + String(started) + ' (' + startType + ') | 广播=' + gotBroadcast + ' | 原始=' + total + ' | 结果=' + list.length + ' | 定位授权=' + pr.granted.length + ' | WIFI_STATE=' + hasWifiState + ' | CHANGE_WIFI=' + hasChangeWifi
         if (!list.length) {
           this.wifiMsg = started
             ? '没扫到网络（定位/Wi-Fi 开关都已开）。可稍等 10 秒再点，或手动填 SSID'
