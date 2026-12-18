@@ -52,6 +52,7 @@
         <view class="chip" @click="useCurrentWifi">用手机当前网络</view>
       </view>
       <text v-if="wifiMsg" class="warn">{{ wifiMsg }}</text>
+      <text v-if="wifiDiag" class="diag">{{ wifiDiag }}</text>
       <text v-if="wifiNeedSettings" class="accent goset" @click="goSettings">去系统设置里授权 ›</text>
       <view v-if="wifiList.length" class="wlist">
         <view v-for="(w, i) in wifiList" :key="i" class="row between item" @click="pickWifi(w)">
@@ -73,7 +74,7 @@
 
 <script>
 import { send } from '../../utils/ble.js'
-import { requestPermissions, wifiPermissions, openAppSettings } from '../../utils/android-perm.js'
+import { requestPermissions, wifiPermissions, openAppSettings, androidRelease } from '../../utils/android-perm.js'
 import { setWifi, setIdle } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
 import { setCity, getCity } from '../../utils/push.js'
@@ -90,6 +91,7 @@ export default {
       wifiScanning: false,
       wifiMsg: '',
       wifiNeedSettings: false,
+      wifiDiag: '',
       idles: [
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
         { name: '3分', v: 180 }, { name: '永不', v: 0 },
@@ -202,25 +204,52 @@ export default {
         return
       }
       try {
+        this.wifiDiag = ''
         const main = plus.android.runtimeMainActivity()
         const Context = plus.android.importClass('android.content.Context')
         plus.android.importClass('android.net.wifi.WifiManager')
         const wifi = main.getSystemService(Context.WIFI_SERVICE)
         plus.android.importClass(wifi)
-        let started = false
-        try { started = !!wifi.startScan() } catch (e4) { /* ignore */ }
-        /* 扫描是异步的：结果要等系统广播；轮询最多 6 秒 */
+
+        /* 按 Android 文档：startScan 是异步的，结果走 SCAN_RESULTS_AVAILABLE_ACTION 广播 */
+        let gotBroadcast = false
+        let receiver = null
+        try {
+          const IntentFilter = plus.android.importClass('android.content.IntentFilter')
+          const filter = new IntentFilter()
+          filter.addAction('android.net.wifi.SCAN_RESULTS_AVAILABLE_ACTION')
+          receiver = plus.android.implements('android.content.BroadcastReceiver', {
+            onReceive: () => { gotBroadcast = true },
+          })
+          main.registerReceiver(receiver, filter)
+        } catch (e5) { receiver = null }
+
+        let started = null
+        let startType = ''
+        try {
+          const r = wifi.startScan()
+          startType = typeof r
+          started = (r === true || r === 'true' || r === 1)
+        } catch (e4) {
+          startType = 'throw:' + ((e4 && e4.message) || e4)
+        }
+
+        /* 轮询最多 6.4 秒（0.4s 一次）；拿到就停 */
         let list = []
-        for (let k = 0; k < 12 && !list.length; k++) {
-          await new Promise(r => setTimeout(r, 500))
+        for (let k = 0; k < 16 && !list.length; k++) {
+          await new Promise(r => setTimeout(r, 400))
           list = this.readScanList()
         }
+        try { if (receiver) main.unregisterReceiver(receiver) } catch (e6) { /* ignore */ }
+
         this.wifiList = list
         this.wifiScanning = false
+        const rel = androidRelease()
+        this.wifiDiag = '诊断: Android ' + rel + ' | startScan=' + String(started) + ' (' + startType + ') | 广播=' + gotBroadcast + ' | 结果=' + list.length + ' | 已授权=' + pr.granted.length
         if (!list.length) {
           this.wifiMsg = started
             ? '没扫到网络（定位/Wi-Fi 开关都已开）。可稍等 10 秒再点，或手动填 SSID'
-            : 'startScan 返回 false（系统拒绝了本次扫描，可能被限流）：稍等 10 秒再点，或手动填 SSID'
+            : 'startScan 返回 ' + String(started) + '（系统拒绝了本次扫描）：稍等 10 秒再点；仍不行请看下面诊断行'
         }
       } catch (e) {
         this.wifiScanning = false
@@ -301,6 +330,7 @@ export default {
 .wlist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 .warn { display: block; color: #FF6B6B; font-size: 12px; margin-top: 8px; }
 .goset { display: block; margin-top: 6px; font-size: 12px; }
+.diag { display: block; color: #6B7280; font-size: 11px; margin-top: 6px; word-break: break-all; }
 .citylist { margin: 8px 0; }
 .citylist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 </style>
