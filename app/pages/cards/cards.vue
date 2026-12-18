@@ -1,18 +1,5 @@
 <template>
   <view class="page">
-    <!-- 遥控器 -->
-    <view id="sec-remote" class="card">
-      <text>遥控器当前键</text>
-      <view class="row effects">
-        <view v-for="(k, i) in hidKeys" :key="i" class="chip kchip"
-              :class="{ on: hidKey === i }" @click="pickHid(i)">
-          <image class="kico" :src="'/static/icons/key/' + k.icon + '.png'" mode="aspectFit" />
-          <text>{{ k.name }}</text>
-        </view>
-      </view>
-      <text class="muted">在设备遥控器卡上单击，会把当前选中的键发给手机（音量/上下曲/相机）。</text>
-    </view>
-
     <!-- 倒计时 -->
     <view id="sec-timer" class="card">
       <text>倒计时时长</text>
@@ -26,21 +13,9 @@
     <!-- 通知文本 -->
     <view id="sec-notify" class="card">
       <text>发一条通知（显示在通知卡）</text>
-      <input v-model="notice" class="inp" placeholder="例如：今天也要好好吃饭" />
+      <input v-model="notice" class="inp" placeholder="例如：今天也要好好吃饭" maxlength="30" />
       <view class="btn" @click="sendNotice">发送</view>
-    </view>
-
-    <!-- 转盘选项 -->
-    <view id="sec-wheel" class="card">
-      <view class="row between">
-        <text>转盘选项</text>
-        <text class="accent" @click="addWheel">＋ 添加</text>
-      </view>
-      <view v-for="(w, i) in wheel" :key="i" class="row between item">
-        <input :value="w" @blur="editWheel(i, $event.detail.value)" class="inp" />
-        <text class="muted" @click="wheel.splice(i, 1)">删除</text>
-      </view>
-      <text class="muted">改完自动下发；最多 8 项。</text>
+      <text class="muted">最多一行（约 12 个汉字）；生僻字可能显示不出来。</text>
     </view>
 
     <!-- 氛围灯 -->
@@ -71,25 +46,25 @@
 </template>
 
 <script>
-import { setWheel, setLamp, setKey, setNotice, setTimer } from '../../utils/protocol.js'
+import { setLamp, setNotice, setTimer } from '../../utils/protocol.js'
 import { send, state } from '../../utils/ble.js'
+
+/* 通知单行宽 240 - 左右各 14 = 212px：汉字 17px、ASCII 9px */
+const NOTICE_MAX_W = 212
+function textWidth(s) {
+  let w = 0
+  for (const ch of String(s)) w += ch.charCodeAt(0) < 0x80 ? 9 : 17
+  return w
+}
 
 export default {
   data() {
     return {
       notice: '',
       effect: 1,
-      hidKey: 0,
       timerMin: 25,
       color: '#FFC24B',
       brightness: 80,
-      hidKeys: [
-        { name: '音量+', icon: 'key_vol_up' },
-        { name: '音量-', icon: 'key_vol_down' },
-        { name: '下一曲', icon: 'key_page' },
-        { name: '上一曲', icon: 'key_page' },
-        { name: '相机', icon: 'key_camera' },
-      ],
       timerPresets: [
         { name: '25分钟', v: 25 }, { name: '45分钟', v: 45 },
         { name: '5分钟', v: 5 }, { name: '90分钟', v: 90 },
@@ -99,7 +74,6 @@ export default {
         { name: '渐变', v: 3 }, { name: '彩虹', v: 4 }, { name: '脉冲', v: 5 },
       ],
       colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF', '#FF6B6B'],
-      wheel: ['今天吃火锅', '加个鸡腿', '再来一次'],
     }
   },
   computed: {
@@ -115,29 +89,20 @@ export default {
     }
   },
   methods: {
-    pickHid(i) {
-      this.hidKey = i
-      send(setKey(i)).catch(() => {})
-    },
     pickTimer(min) {
       this.timerMin = min
       send(setTimer(min * 60)).catch(() => {})
     },
     sendNotice() {
-      if (!this.notice) return uni.showToast({ title: '写点什么', icon: 'none' })
-      send(setNotice(this.notice)).then(() => {
+      const t = (this.notice || '').trim()
+      if (!t) return uni.showToast({ title: '写点什么', icon: 'none' })
+      if (textWidth(t) > NOTICE_MAX_W) {
+        return uni.showToast({ title: '太长了，最多约 12 个汉字', icon: 'none' })
+      }
+      send(setNotice(t)).then(() => {
         uni.showToast({ title: '已发送', icon: 'none' })
         this.notice = ''
       }).catch(e => uni.showToast({ title: e.message, icon: 'none' }))
-    },
-    addWheel() {
-      if (this.wheel.length < 8) this.wheel.push('新选项')
-      else return uni.showToast({ title: '最多 8 项', icon: 'none' })
-      send(setWheel(this.wheel)).catch(() => {})
-    },
-    editWheel(i, v) {
-      this.wheel[i] = v
-      send(setWheel(this.wheel)).catch(() => {})
     },
     pickEffect(i) {
       this.effect = i
@@ -162,7 +127,6 @@ export default {
 <style scoped>
 .page { padding: 16px; }
 .card { margin-bottom: 16px; }
-.item { margin-top: 10px; }
 .inp { border-bottom: 1px solid #333B4A; padding: 6px 0; margin-right: 12px; }
 .effects { margin-top: 12px; flex-wrap: wrap; }
 .chip {
@@ -170,8 +134,6 @@ export default {
   background: #232936; color: #8A94A6; font-size: 13px;
 }
 .chip.on { background: #FFC24B; color: #1A1206; }
-.kchip { display: flex; align-items: center; }
-.kico { width: 18px; height: 18px; margin-right: 4px; }
 .swatches { margin-top: 12px; }
 .sw { width: 36px; height: 36px; border-radius: 18px; margin-right: 12px; }
 </style>

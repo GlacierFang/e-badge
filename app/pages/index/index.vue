@@ -51,7 +51,7 @@ import { auth } from '../../utils/protocol.js'
 import { startPush } from '../../utils/push.js'
 
 /* 有配置项的卡 -> 卡片页里的分区锚点 */
-const CFG_ANCHOR = { 5: 'wheel', 6: 'lamp', 7: 'remote', 8: 'notify', 9: 'timer' }
+const CFG_ANCHOR = { 6: 'lamp', 8: 'notify', 9: 'timer' }
 
 export default {
   data() {

@@ -23,14 +23,12 @@ export const PKG = {
   SET_TEXT: 0x12,
   SET_CARD: 0x13,
   SET_CARDS_MASK: 0x14,
-  SET_WHEEL: 0x15,
   SET_IMG_META: 0x16,
   IMG_CHUNK: 0x17,
   SET_WIFI: 0x18,
   PING: 0x19,
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
-  SET_KEY: 0x1D,
   DEL_PHOTO: 0x1E,
   SET_TIMER: 0x1F,
   AUTH: 0x1A,
@@ -117,10 +115,6 @@ export function setGalleryInterval(intervalSec) {
   return encode(PKG.SET_CARDS_MASK, p)
 }
 
-export function setWheel(items) {
-  return encode(PKG.SET_WHEEL, new TextEncoder().encode(JSON.stringify(items)))
-}
-
 export function setWifi(cfg) {
   return encode(PKG.SET_WIFI, new TextEncoder().encode(JSON.stringify(cfg)))
 }
@@ -151,11 +145,6 @@ export function setIdle(sec) {
 /* 配对：把设备屏上的 6 位码发给设备 */
 export function auth(pin) {
   return encode(PKG.AUTH, new TextEncoder().encode(JSON.stringify({ pin: String(pin) })))
-}
-
-/* 遥控器：指定当前选中的键（0 音量+ 1 音量- 2 下一曲 3 上一曲 4 相机） */
-export function setKey(key) {
-  return encode(PKG.SET_KEY, new Uint8Array([key & 0xff]))
 }
 
 /* 通知/歌词文本 */

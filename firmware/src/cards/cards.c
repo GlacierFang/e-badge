@@ -181,9 +181,8 @@ static void woodfish_click(void)
 }
 
 /* ---------------- 5 动态转盘 ---------------- */
-static char wheel_names[8][24] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
-static int wheel_count = 5;
-#define WHEEL_MAX 8
+static const char *wheel_names[] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
+static const int wheel_count = (int)(sizeof(wheel_names) / sizeof(wheel_names[0]));
 static void wheel_render(void)
 {
     for (int k = 0; k < wheel_count; k++) {
@@ -291,24 +290,12 @@ static void lamp_click(void)
     g_state.lamp_effect = (g_state.lamp_effect + 1) % 6;
 }
 
-/* ---------------- 7 BLE HID 遥控器 ---------------- */
-/* 遥控器：4 个键位图标，当前选中的高亮描边 */
-static const char *REMOTE_KEYS[HID_KEY_COUNT] = {
-    "key_vol_up", "key_vol_down", "key_page", "key_page", "key_camera"
-};
-
+/* ---------------- 7 BLE HID 遥控器（相机快门单键） ---------------- */
 static void remote_render(void)
 {
-    gfx_draw_res("card_remote", 72, 52, 2);
-    int x = 20;
-    for (int i = 0; i < HID_KEY_COUNT; i++) {
-        gfx_draw_res(REMOTE_KEYS[i], x, 162, 1);
-        if (i == g_state.hid_key) {
-            /* 选中：画一圈高亮框 */
-            gfx_draw_rect_outline(x - 2, 160, 28, 28, gfx_pal_accent());
-        }
-        x += 44;
-    }
+    gfx_draw_res("key_camera", 96, 56, 2);          /* 48x48，x 96..144 */
+    gfx_text_cjk_center(116, "相机快门", gfx_pal_fg());
+    gfx_text_cjk_center(146, "单击发给手机", gfx_pal_muted());
     if (hid_ready()) {
         gfx_text_cjk_center(196, "已连接", gfx_pal_muted());
     } else {
@@ -316,11 +303,10 @@ static void remote_render(void)
     }
 }
 
-/* 单击：把当前选中的键发出去（HID 报告 -> 手机） */
+/* 单击：把相机快门键发给手机（HID 报告） */
 static void remote_click(void)
 {
-    if (g_state.hid_key < 0 || g_state.hid_key >= HID_KEY_COUNT) g_state.hid_key = 0;
-    hid_send_key((hid_key_t)g_state.hid_key);
+    hid_send_key(HID_KEY_CAMERA);
 }
 
 /* ---------------- 8 通知 / 歌词 ---------------- */
@@ -472,31 +458,6 @@ void menu_render(int sel, int count)
     gfx_text_ascii_center(198, pos, &font_6x12, gfx_pal_muted());
 }
 
-
-/* 从 JSON 数组里取转盘选项（形如 ["火锅","鸡腿",...]） */
-void cards_set_wheel_json(const char *json)
-{
-    const char *p = strchr(json, '[');
-    if (!p) return;
-    p++;
-    int n = 0;
-    while (*p && n < WHEEL_MAX) {
-        while (*p == ' ' || *p == ',') p++;
-        if (*p != '"') break;
-        p++;
-        int i = 0;
-        while (*p && *p != '"' && i < (int)sizeof(wheel_names[n]) - 1) {
-            wheel_names[n][i++] = *p++;
-        }
-        /* 不要把一个汉字的 UTF-8 三字节截断在中间 */
-        while (i > 0 && ((unsigned char)wheel_names[n][i - 1] & 0xC0) == 0x80) i--;
-        wheel_names[n][i] = 0;
-        while (*p && *p != '"') p++;
-        if (*p == '"') p++;
-        n++;
-    }
-    if (n > 0) wheel_count = n;
-}
 
 void cards_init(void)
 {

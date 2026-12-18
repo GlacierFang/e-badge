@@ -179,13 +179,6 @@ void ble_on_packet(const proto_pkt_t *pkt)
             ble_send(PKG_IMG_PROGRESS, prog, 3);
             break;
         }
-        case PKG_SET_KEY: {
-            if (pkt->len >= 1) {
-                g_state.hid_key = pkt->payload[0] % 5;
-                ESP_LOGI(TAG, "遥控器当前键 = %d", g_state.hid_key);
-            }
-            break;
-        }
         case PKG_DEL_PHOTO: {
             memcpy(json, pkt->payload, (size_t)len);
             json[len] = 0;
@@ -208,12 +201,6 @@ void ble_on_packet(const proto_pkt_t *pkt)
                     ESP_LOGI(TAG, "倒计时设为 %d 秒", sec);
                 }
             }
-            break;
-        }
-        case PKG_SET_WHEEL: {
-            memcpy(json, pkt->payload, (size_t)len);
-            json[len] = 0;
-            cards_set_wheel_json(json);
             break;
         }
         case PKG_SET_WIFI: {

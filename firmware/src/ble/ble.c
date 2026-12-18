@@ -149,9 +149,9 @@ void ble_send_state(void)
     char names[160];
     photo_names_csv(names, sizeof(names));
     snprintf(json, sizeof(json),
-        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,\"lamp\":%d,\"photos\":%d,\"interval\":%d,\"hidKey\":%d,\"names\":\"%s\"}",
+        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,\"lamp\":%d,\"photos\":%d,\"interval\":%d,\"names\":\"%s\"}",
         s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
-        g_state.lamp_effect, photo_count(), g_state.gallery_interval, g_state.hid_key, names);
+        g_state.lamp_effect, photo_count(), g_state.gallery_interval, names);
     ble_send(PKG_STATE, (const uint8_t *)json, (int)strlen(json));
 }
 

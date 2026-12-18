@@ -42,13 +42,11 @@ typedef struct {
     int   timer_running;
     int   merit;               /* 木鱼功德 */
     char  city[32];
-    int   hid_key;         /* 遥控器当前选中的键 0..4 */
 } app_state_t;
 
 extern app_state_t g_state;
 
 void cards_init(void);
-void cards_set_wheel_json(const char *json);
 void cards_tick(uint32_t now_ms);
 void cards_render(int card_id);
 

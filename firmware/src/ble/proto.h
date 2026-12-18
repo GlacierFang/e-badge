@@ -31,7 +31,6 @@
 #define PKG_SET_TEXT      0x12
 #define PKG_SET_CARD      0x13
 #define PKG_SET_CARDS_MASK 0x14
-#define PKG_SET_WHEEL     0x15
 #define PKG_SET_IMG_META  0x16
 #define PKG_IMG_CHUNK     0x17
 #define PKG_SET_WIFI      0x18
@@ -39,7 +38,6 @@
 #define PKG_AUTH          0x1A
 #define PKG_SET_LAMP      0x1B
 #define PKG_SET_IDLE      0x1C
-#define PKG_SET_KEY       0x1D
 #define PKG_DEL_PHOTO     0x1E
 #define PKG_SET_TIMER     0x1F
 

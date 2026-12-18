@@ -52,9 +52,10 @@
     <view class="card">
       <text>Wi-Fi 配网（手机不在时由设备自己取天气与对时）</text>
       <view class="row wbuttons">
-        <view class="chip" @click="scanWifi">扫描附近 Wi-Fi</view>
+        <view class="chip" @click="scanWifi">{{ wifiScanning ? '扫描中…' : '扫描附近 Wi-Fi' }}</view>
         <view class="chip" @click="useCurrentWifi">用手机当前网络</view>
       </view>
+      <text v-if="wifiMsg" class="warn">{{ wifiMsg }}</text>
       <view v-if="wifiList.length" class="wlist">
         <view v-for="(w, i) in wifiList" :key="i" class="row between item" @click="pickWifi(w)">
           <text>{{ w.SSID }}</text>
@@ -98,6 +99,8 @@ export default {
       cityQuery: '',
       cityResults: [],
       wifiList: [],
+      wifiScanning: false,
+      wifiMsg: '',
       idles: [
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
         { name: '3分', v: 180 }, { name: '永不', v: 0 },
@@ -143,42 +146,98 @@ export default {
       send(setIdle(v)).catch(() => {})
     },
 
-    /* ---- Wi-Fi：拉手机扫到的列表，点选 + 输密码 ---- */
-    scanWifi() {
-      this.wifiList = []
-      uni.startWifi({
-        success: () => {
-          uni.onGetWifiList(list => {
-            const arr = ((list && list.wifiList) || [])
-              .filter(w => w.SSID)
-              .map(w => ({ SSID: w.SSID, signalStrength: w.signalStrength || 0 }))
-            const seen = {}
-            const uniq = []
-            arr.forEach(w => { if (!seen[w.SSID]) { seen[w.SSID] = 1; uniq.push(w) } })
-            uniq.sort((a, b) => b.signalStrength - a.signalStrength)
-            this.wifiList = uniq
-          })
-          uni.getWifiList({ fail: () => uni.showToast({ title: '扫描失败，可手动填写', icon: 'none' }) })
-          setTimeout(() => {
-            if (!this.wifiList.length) {
-              uni.showToast({ title: '没扫到 Wi-Fi：检查系统定位开关/权限', icon: 'none' })
-            }
-          }, 4000)
-        },
-        fail: () => uni.showToast({ title: 'Wi-Fi 不可用，可手动填写', icon: 'none' }),
+    /* ---- Wi-Fi：直接用 Android WifiManager（uni.startWifi 在部分环境/基础库里不存在） ---- */
+    requestLocPerm() {
+      // #ifdef APP-PLUS
+      return new Promise(resolve => {
+        try {
+          plus.android.requestPermissions(
+            ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION'],
+            res => resolve(!!(res && res.granted && res.granted.length)),
+            () => resolve(false)
+          )
+        } catch (e) { resolve(false) }
       })
+      // #endif
+      // #ifndef APP-PLUS
+      return Promise.resolve(false)
+      // #endif
     },
-    useCurrentWifi() {
-      uni.getConnectedWifi({
-        success: res => {
-          const s = res.wifi && res.wifi.SSID
-          if (s) {
-            this.ssid = s
-            uni.showToast({ title: '已填入当前网络，请输入密码', icon: 'none' })
-          }
-        },
-        fail: () => uni.showToast({ title: '读不到当前网络', icon: 'none' }),
-      })
+    async scanWifi() {
+      this.wifiMsg = ''
+      this.wifiList = []
+      // #ifndef APP-PLUS
+      this.wifiMsg = 'Wi-Fi 扫描只在手机 App 里可用（H5 预览不支持）'
+      return
+      // #endif
+      // #ifdef APP-PLUS
+      this.wifiScanning = true
+      const ok = await this.requestLocPerm()
+      if (!ok) {
+        this.wifiScanning = false
+        this.wifiMsg = '缺少定位权限：系统设置→应用→小徽章→权限→位置信息 设为允许'
+        return
+      }
+      try {
+        const main = plus.android.runtimeMainActivity()
+        const Context = plus.android.importClass('android.content.Context')
+        plus.android.importClass('android.net.wifi.WifiManager')
+        plus.android.importClass('android.net.wifi.ScanResult')
+        plus.android.importClass('java.util.List')
+        const wifi = main.getSystemService(Context.WIFI_SERVICE)
+        plus.android.importClass(wifi)
+        try { if (!wifi.isWifiEnabled()) wifi.setWifiEnabled(true) } catch (e3) { /* ignore */ }
+        wifi.startScan()
+        await new Promise(r => setTimeout(r, 1500))
+        const results = wifi.getScanResults()
+        const n = results ? results.size() : 0
+        const seen = {}
+        const list = []
+        for (let i = 0; i < n; i++) {
+          const r = results.get(i)
+          const ssid = r.SSID
+          if (!ssid || seen[ssid]) continue
+          seen[ssid] = 1
+          list.push({ SSID: ssid, signalStrength: r.level })
+        }
+        list.sort((a, b) => b.signalStrength - a.signalStrength)
+        this.wifiList = list
+        this.wifiScanning = false
+        if (!list.length) this.wifiMsg = '没扫到网络：确认系统定位已打开、已授权位置权限'
+      } catch (e) {
+        this.wifiScanning = false
+        this.wifiMsg = '扫描失败：' + ((e && e.message) || e)
+      }
+      // #endif
+    },
+    async useCurrentWifi() {
+      this.wifiMsg = ''
+      // #ifndef APP-PLUS
+      this.wifiMsg = '这个功能只在手机 App 里可用（H5 预览不支持）'
+      return
+      // #endif
+      // #ifdef APP-PLUS
+      const ok = await this.requestLocPerm()
+      if (!ok) { this.wifiMsg = '缺少定位权限：系统设置→应用→小徽章→权限→位置信息 设为允许'; return }
+      try {
+        const main = plus.android.runtimeMainActivity()
+        const Context = plus.android.importClass('android.content.Context')
+        plus.android.importClass('android.net.wifi.WifiManager')
+        const wifi = main.getSystemService(Context.WIFI_SERVICE)
+        plus.android.importClass(wifi)
+        const info = wifi.getConnectionInfo()
+        plus.android.importClass(info)
+        let ssid = String(info.getSSID() || '').replace(/^"|"$/g, '')
+        if (ssid && ssid !== '<unknown ssid>') {
+          this.ssid = ssid
+          this.wifiMsg = '已填入当前网络，请输入密码'
+        } else {
+          this.wifiMsg = '读不到当前网络（手机可能没连 Wi-Fi）'
+        }
+      } catch (e) {
+        this.wifiMsg = '读取失败：' + ((e && e.message) || e)
+      }
+      // #endif
     },
     pickWifi(w) {
       this.ssid = w.SSID
@@ -212,6 +271,7 @@ export default {
 .wbuttons .chip:first-child { margin-left: 0; }
 .wlist { margin: 10px 0; max-height: 220px; overflow-y: auto; }
 .wlist .item { padding: 8px 0; border-bottom: 1px solid #232936; }
+.warn { display: block; color: #FF6B6B; font-size: 12px; margin-top: 8px; }
 .citylist { margin: 8px 0; }
 .citylist .item { padding: 8px 0; border-bottom: 1px solid #232936; }
 </style>
