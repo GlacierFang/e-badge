@@ -199,7 +199,7 @@ void ble_on_packet(const proto_pkt_t *pkt)
             photo_names_page(names, sizeof(names), page * 12, 12);
             char out[340];
             snprintf(out, sizeof(out),
-                     "{"total":%d,"page":%d,"names":"%s"}",
+                     "{\"total\":%d,\"page\":%d,\"names\":\"%s\"}",
                      photo_count(), page, names);
             ble_send(PKG_PHOTO_LIST, (const uint8_t *)out, (int)strlen(out));
             break;
