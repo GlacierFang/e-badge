@@ -52,6 +52,7 @@
         <view class="chip" @click="useCurrentWifi">用手机当前网络</view>
       </view>
       <text v-if="wifiMsg" class="warn">{{ wifiMsg }}</text>
+      <text v-if="wifiNeedSettings" class="accent goset" @click="goSettings">去系统设置里授权 ›</text>
       <view v-if="wifiList.length" class="wlist">
         <view v-for="(w, i) in wifiList" :key="i" class="row between item" @click="pickWifi(w)">
           <text>{{ w.SSID }}</text>
@@ -72,6 +73,7 @@
 
 <script>
 import { send } from '../../utils/ble.js'
+import { requestPermissions, wifiPermissions, openAppSettings } from '../../utils/android-perm.js'
 import { setWifi, setIdle } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
 import { setCity, getCity } from '../../utils/push.js'
@@ -87,6 +89,7 @@ export default {
       wifiList: [],
       wifiScanning: false,
       wifiMsg: '',
+      wifiNeedSettings: false,
       idles: [
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
         { name: '3分', v: 180 }, { name: '永不', v: 0 },
@@ -100,6 +103,9 @@ export default {
   methods: {
     openHelp() {
       uni.navigateTo({ url: '/pages/help/help' })
+    },
+    goSettings() {
+      openAppSettings()
     },
     doSearch() {
       const q = (this.cityQuery || '').trim()
@@ -126,37 +132,6 @@ export default {
     },
 
     /* ---- Wi-Fi：直接用 Android WifiManager（uni.startWifi 在部分环境/基础库里不存在） ---- */
-    requestLocPerm() {
-      // #ifdef APP-PLUS
-      return new Promise(resolve => {
-        try {
-          plus.android.requestPermissions(
-            ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION'],
-            res => resolve(!!(res && res.granted && res.granted.length)),
-            () => resolve(false)
-          )
-        } catch (e) { resolve(false) }
-      })
-      // #endif
-      // #ifndef APP-PLUS
-      return Promise.resolve(false)
-      // #endif
-    },
-    /* 系统定位总开关：没开的话 Android 10+ 扫描直接给空列表且不报错 */
-    isLocationOn() {
-      // #ifdef APP-PLUS
-      try {
-        const main = plus.android.runtimeMainActivity()
-        const Context = plus.android.importClass('android.content.Context')
-        const lm = main.getSystemService(Context.LOCATION_SERVICE)
-        plus.android.importClass(lm)
-        return !!lm.isLocationEnabled()
-      } catch (e) { return true }
-      // #endif
-      // #ifndef APP-PLUS
-      return false
-      // #endif
-    },
     /* 用 WifiManager 取一次扫描结果（不保证已经有，可能返回空） */
     readScanList() {
       const main = plus.android.runtimeMainActivity()
@@ -189,10 +164,16 @@ export default {
       // #endif
       // #ifdef APP-PLUS
       this.wifiScanning = true
-      const ok = await this.requestLocPerm()
-      if (!ok) {
+      this.wifiNeedSettings = false
+      const pr = await requestPermissions(wifiPermissions())
+      if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
         this.wifiScanning = false
-        this.wifiMsg = '缺少定位权限：系统设置→应用→小徽章→权限→位置信息 设为允许'
+        if (pr.deniedAlways.length) {
+          this.wifiNeedSettings = true
+          this.wifiMsg = '定位权限被永久拒绝：去 系统设置→应用→小徽章→权限→位置信息 设为允许'
+        } else {
+          this.wifiMsg = '需要「位置信息」权限才能扫描 Wi-Fi'
+        }
         return
       }
       if (!this.isLocationOn()) {
@@ -233,8 +214,17 @@ export default {
       return
       // #endif
       // #ifdef APP-PLUS
-      const ok = await this.requestLocPerm()
-      if (!ok) { this.wifiMsg = '缺少定位权限：系统设置→应用→小徽章→权限→位置信息 设为允许'; return }
+      this.wifiNeedSettings = false
+      const pr = await requestPermissions(wifiPermissions())
+      if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
+        if (pr.deniedAlways.length) {
+          this.wifiNeedSettings = true
+          this.wifiMsg = '定位权限被永久拒绝：去 系统设置→应用→小徽章→权限→位置信息 设为允许'
+        } else {
+          this.wifiMsg = '需要「位置信息」权限才能读取当前网络'
+        }
+        return
+      }
       if (!this.isLocationOn()) { this.wifiMsg = '系统定位开关没开：打开「位置信息」后才读得到当前网络'; return }
       try {
         const main = plus.android.runtimeMainActivity()
@@ -289,6 +279,7 @@ export default {
 .wlist { margin: 10px 0; max-height: 220px; overflow-y: auto; }
 .wlist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 .warn { display: block; color: #FF6B6B; font-size: 12px; margin-top: 8px; }
+.goset { display: block; margin-top: 6px; font-size: 12px; }
 .citylist { margin: 8px 0; }
 .citylist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 </style>

@@ -6,6 +6,7 @@
  *   Notify   0000fe62-...   （NOTIFY）
  */
 import { decode } from './protocol.js'
+import { requestPermissions, blePermissions } from './android-perm.js'
 
 /* 设备回包的 UUID 大小写不定，统一按大写比较 */
 const SERVICE_UUID = '0000FE60-0000-1000-8000-00805F9B34FB'
@@ -51,28 +52,6 @@ function emit(pkt) {
 
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
-/* Android 13+ 需要运行时授予"附近设备"权限，扫之前先要一遍 */
-function requestPermissions() {
-  // #ifdef APP-PLUS
-  return new Promise(resolve => {
-    try {
-      plus.android.requestPermissions(
-        [
-          'android.permission.BLUETOOTH_SCAN',
-          'android.permission.BLUETOOTH_CONNECT',
-          'android.permission.ACCESS_FINE_LOCATION',
-        ],
-        () => resolve(true),
-        () => resolve(false)
-      )
-    } catch (e) { resolve(true) }
-  })
-  // #endif
-  // #ifndef APP-PLUS
-  return Promise.resolve(true)
-  // #endif
-}
-
 export function openAdapter() {
   return new Promise((resolve, reject) => {
     uni.openBluetoothAdapter({
@@ -86,7 +65,14 @@ export function openAdapter() {
 export function scan(timeout = 8000) {
   return new Promise(async (resolve, reject) => {
     try {
-      await requestPermissions()
+      /* Android 运行时权限：只对没授予的弹系统弹窗（Android 12+ = 附近设备） */
+      const pr = await requestPermissions(blePermissions())
+      if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
+        if (pr.deniedAlways.length) {
+          return reject(new Error('蓝牙权限被永久拒绝：到 系统设置→应用→小徽章→权限 打开「附近设备」'))
+        }
+        return reject(new Error('需要「附近设备」权限才能扫描设备'))
+      }
       await openAdapter()
     } catch (e) {
       return reject(e)
