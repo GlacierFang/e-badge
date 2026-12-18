@@ -12,6 +12,7 @@
 #define HID_H
 
 #include <stdint.h>
+#include "host/ble_gatt.h"
 
 typedef enum {
     HID_KEY_VOL_UP = 0,

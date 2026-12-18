@@ -146,6 +146,14 @@ void gfx_line(int x0, int y0, int x1, int y1, uint16_t color, int w)
     }
 }
 
+void gfx_draw_rect_outline(int x, int y, int w, int h, uint16_t color)
+{
+    if (w <= 0 || h <= 0) return;
+    gfx_line(x, y, x + w - 1, y, color, 1);
+    gfx_line(x, y + h - 1, x + w - 1, y + h - 1, color, 1);
+    gfx_line(x, y, x, y + h - 1, color, 1);
+    gfx_line(x + w - 1, y, x + w - 1, y + h - 1, color, 1);
+}
 void gfx_text_ascii(int x, int y, const char *s, const font_t *font, uint16_t color)
 {
     const uint8_t *data = font->data;
