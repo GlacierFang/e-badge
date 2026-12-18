@@ -172,6 +172,13 @@ export function connect(deviceId) {
 }
 
 export function onNotify() {
+  /* 连接断了（设备关机/走远）：同步状态，首页 onShow 会自动重连 */
+  uni.onBLEConnectionStateChange(res => {
+    if (res.deviceId === state.deviceId) {
+      state.connected = !!res.connected
+      if (!res.connected) state.authed = false
+    }
+  })
   uni.onBLECharacteristicValueChange(res => {
     const pkt = decode(res.value)
     if (!pkt) return
@@ -213,6 +220,58 @@ export function maxChunkPayload() {
   const mtu = state.mtu && state.mtu > 23 ? state.mtu : 23
   const n = mtu - 3 - 7
   return n > 20 ? Math.min(n, 240) : 13
+}
+
+/* 记住上一次配对成功的设备与配对码（本机存储，仅本 App 可见） */
+const PAIR_KEY = 'ebadge_pair'
+export function savedPair() {
+  try { return uni.getStorageSync(PAIR_KEY) || null } catch (e) { return null }
+}
+export function savePair(info) {
+  try { uni.setStorageSync(PAIR_KEY, info) } catch (e) { /* 存不了就算了 */ }
+}
+export function clearPair() {
+  try { uni.removeStorageSync(PAIR_KEY) } catch (e) { /* ignore */ }
+}
+
+/* 直接重连上次配对的设备（不扫描）—— 成功后调用方再自动发配对码 */
+export function connectSaved() {
+  const p = savedPair()
+  if (!p || !p.deviceId) return Promise.reject(new Error('没有保存的配对'))
+  return new Promise(async (resolve, reject) => {
+    try {
+      const pr = await requestPermissions(blePermissions())
+      if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
+        return reject(new Error(pr.deniedAlways.length
+          ? '蓝牙权限被永久拒绝：到 系统设置→应用→小徽章→权限 打开「附近设备」'
+          : '需要「附近设备」权限才能重连设备'))
+      }
+      await openAdapter()
+    } catch (e) {
+      return reject(e)
+    }
+    state.deviceId = p.deviceId
+    state.deviceName = p.name || 'E-Badge'
+    uni.createBLEConnection({
+      deviceId: p.deviceId,
+      timeout: 8000,
+      success: () => {
+        state.connected = true
+        // #ifdef APP-PLUS
+        uni.setBLEMTU({
+          deviceId: p.deviceId,
+          mtu: 512,
+          success: r => { state.mtu = (r && r.mtu) || 512 },
+          complete: () => afterConnect(p.deviceId, resolve, reject),
+        })
+        // #endif
+        // #ifndef APP-PLUS
+        afterConnect(p.deviceId, resolve, reject)
+        // #endif
+      },
+      fail: e => { state.connected = false; reject(e) },
+    })
+  })
 }
 
 export function disconnect() {

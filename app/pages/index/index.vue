@@ -37,7 +37,7 @@
 </template>
 
 <script>
-import { scan, connect, state, send } from '../../utils/ble.js'
+import { scan, connect, state, send, savedPair, savePair, connectSaved } from '../../utils/ble.js'
 import { auth } from '../../utils/protocol.js'
 import { startPush } from '../../utils/push.js'
 
@@ -50,6 +50,7 @@ export default {
       battery: -1,
       freeKb: 0,
       pin: '',
+      autoBusy: false,
     }
   },
   onShow() {
@@ -58,6 +59,8 @@ export default {
     this.deviceName = state.deviceName
     this.battery = state.battery
     this.freeKb = state.freeKb
+    /* 上次配对过：回到首页时自动重连 + 自动配对，不用重新点连接、输码 */
+    if (!this.connected && !this.autoBusy && savedPair()) this.autoReconnect()
   },
   methods: {
     openHelp() {
@@ -86,8 +89,34 @@ export default {
         .catch(e => uni.showToast({ title: e.message, icon: 'none' }))
       setTimeout(() => {
         this.authed = state.authed
-        if (this.authed) startPush()   /* 配对成功：推时间+天气，之后每 15 分钟一次 */
+        if (this.authed) {
+          /* 记住设备与配对码：下次打开 App 自动重连 + 自动配对 */
+          savePair({ deviceId: state.deviceId, name: this.deviceName, pin: this.pin })
+          startPush()   /* 配对成功：推时间+天气，之后每 15 分钟一次 */
+        }
       }, 800)
+    },
+    async autoReconnect() {
+      const p = savedPair()
+      if (!p) return
+      if (Date.now() - (this._autoAt || 0) < 15000) return   /* 15 秒内不重复试 */
+      this._autoAt = Date.now()
+      this.autoBusy = true
+      try {
+        await connectSaved()
+        this.connected = true
+        this.deviceName = state.deviceName
+        this.autoBusy = false
+        /* 自动把保存的配对码发过去 */
+        send(auth(p.pin)).catch(() => {})
+        setTimeout(() => {
+          this.authed = state.authed
+          if (this.authed) startPush()
+        }, 800)
+      } catch (e) {
+        this.autoBusy = false
+        /* 自动重连失败不打扰：保留“连接设备”按钮，用户可手动扫描 */
+      }
     },
   },
 }

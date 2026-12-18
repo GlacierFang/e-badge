@@ -164,7 +164,8 @@ export default {
       return false
       // #endif
     },
-    /* 用 WifiManager 取一次扫描结果（不保证已经有，可能返回空） */
+    /* 用 WifiManager 取一次扫描结果（不保证已经有，可能返回空）
+     * 返回 { list, total }：total 是系统给的原始条数，方便诊断 */
     readScanList() {
       const main = plus.android.runtimeMainActivity()
       const Context = plus.android.importClass('android.content.Context')
@@ -174,18 +175,29 @@ export default {
       const wifi = main.getSystemService(Context.WIFI_SERVICE)
       plus.android.importClass(wifi)
       const results = wifi.getScanResults ? wifi.getScanResults() : null
-      const n = results ? results.size() : 0
+      if (!results) return { list: [], total: -1 }
+      let n = 0
+      try { n = results.size() } catch (e) { n = -2 }
+      const attr = (o, k) => {
+        let v = null
+        try { v = plus.android.getAttribute(o, k) } catch (e) { v = null }
+        if (v === undefined || v === null) { try { v = o[k] } catch (e2) { v = null } }
+        return v
+      }
       const seen = {}
       const list = []
       for (let i = 0; i < n; i++) {
-        const r = results.get(i)
-        const ssid = r.SSID
+        let r = null
+        try { r = results.get(i) } catch (e) { break }
+        if (!r) continue
+        const ssid = attr(r, 'SSID')
+        const level = attr(r, 'level')
         if (!ssid || seen[ssid]) continue
         seen[ssid] = 1
-        list.push({ SSID: ssid, signalStrength: r.level })
+        list.push({ SSID: String(ssid), signalStrength: Number(level) || 0 })
       }
       list.sort((a, b) => b.signalStrength - a.signalStrength)
-      return list
+      return { list, total: n }
     },
     async scanWifi() {
       this.wifiMsg = ''
@@ -251,16 +263,19 @@ export default {
 
         /* 轮询最多 6.4 秒（0.4s 一次）；拿到就停 */
         let list = []
+        let total = -1
         for (let k = 0; k < 16 && !list.length; k++) {
           await new Promise(r => setTimeout(r, 400))
-          list = this.readScanList()
+          const rr = this.readScanList()
+          list = rr.list
+          total = rr.total
         }
         try { if (receiver) main.unregisterReceiver(receiver) } catch (e6) { /* ignore */ }
 
         this.wifiList = list
         this.wifiScanning = false
         const rel = androidRelease()
-        this.wifiDiag = '诊断: Android ' + rel + ' | startScan=' + String(started) + ' (' + startType + ') | 广播=' + gotBroadcast + ' | 结果=' + list.length + ' | 已授权=' + pr.granted.length
+        this.wifiDiag = '诊断: Android ' + rel + ' | startScan=' + String(started) + ' (' + startType + ') | 广播=' + gotBroadcast + ' | 原始=' + total + ' | 结果=' + list.length + ' | 已授权=' + pr.granted.length
         if (!list.length) {
           this.wifiMsg = started
             ? '没扫到网络（定位/Wi-Fi 开关都已开）。可稍等 10 秒再点，或手动填 SSID'
