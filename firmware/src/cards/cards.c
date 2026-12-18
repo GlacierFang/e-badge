@@ -3,6 +3,7 @@
 #include "gfx/gfx.h"
 #include "hal/board.h"
 #include "hal/gc9a01.h"
+#include "cal/cal.h"
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
 
@@ -325,15 +326,40 @@ static void calendar_render(void)
     time_t now = time(NULL);
     struct tm tmv;
     localtime_r(&now, &tmv);
-    char buf[40];
-    snprintf(buf, sizeof(buf), "%d", tmv.tm_mday);
+    int yy = tmv.tm_year + 1900;
+
+    /* 公历 */
     char mon[40];
     snprintf(mon, sizeof(mon), "%d月", tmv.tm_mon + 1);
-    gfx_text_cjk_center(58, mon, gfx_pal_muted());
-    gfx_text_ascii_center(80, buf, &font_16x32, gfx_pal_fg());
-    gfx_text_cjk_center(122, "腊月初八", gfx_pal_accent());
-    gfx_text_cjk_center(146, "冬至", gfx_pal_muted());
+    gfx_text_cjk_center(52, mon, gfx_pal_muted());
+    char day[40];
+    snprintf(day, sizeof(day), "%d", tmv.tm_mday);
+    gfx_text_ascii_center(74, day, &font_16x32, gfx_pal_fg());
+
+    /* 农历（本地查表 1900..2100） */
+    cal_lunar_t lun;
+    if (cal_to_lunar(yy, tmv.tm_mon + 1, tmv.tm_mday, &lun) == 0) {
+        char ltext[24];
+        snprintf(ltext, sizeof(ltext), "%s%s%s", lun.leap ? "闰" : "", lun.name, lun.day_name);
+        gfx_text_cjk_center(118, ltext, gfx_pal_accent());
+    }
+
+    /* 节气（寿星公式，误差 ±1 天） */
+    int tidx = -1, tnext = 0, tleft = 0;
+    cal_current_term(yy, tmv.tm_mon + 1, tmv.tm_mday, &tidx, &tnext, &tleft);
+    if (tidx >= 0) {
+        gfx_text_cjk_center(144, cal_term_name(tidx), gfx_pal_muted());
+    } else {
+        char t[24];
+        snprintf(t, sizeof(t), "距%s %d天", cal_term_name(tnext), tleft);
+        gfx_text_cjk_center(144, t, gfx_pal_muted());
+    }
+
+    /* 星期 */
+    static const char *wd[7] = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
+    gfx_text_cjk_center(170, wd[cal_weekday(yy, tmv.tm_mon + 1, tmv.tm_mday)], gfx_pal_muted());
 }
+
 
 /* ---------------- 卡片表 ---------------- */
 

@@ -19,6 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pnglite
+import lunar_ref
 from gen_assets import convert
 
 W = H = 240
@@ -137,6 +138,11 @@ class Canvas:
     def text_cjk(self, x, y, s, rgb, a=255):
         for ch in s:
             cp = ord(ch)
+            if cp < 0x80:
+                # ASCII 走 8x16 字库（与固件一致）
+                self.text_ascii(x, y, ch, "1608", rgb)
+                x += 9
+                continue
             bits = CJK.get(cp)
             if bits:
                 for row in range(16):
@@ -325,11 +331,22 @@ def card_timer(c):
 
 
 def card_calendar(c):
-    """日历农历节气：大日期 + 农历 + 节气"""
-    c.text_cjk_center(58, "十二月", MUTED)
-    c.text_center(80, "17", "3216", FG)
-    c.text_cjk_center(122, "腊月初八", ACCENT)
-    c.text_cjk_center(146, "冬至", MUTED)
+    """日历农历节气：大日期 + 农历 + 节气 + 星期（真值，与固件同源 lunar_ref）"""
+    import datetime
+    now = datetime.datetime.combine(datetime.date.today(), datetime.time())
+    lmonth, lday, isleap, lname, ldayname = lunar_ref.to_lunar(now)
+    term, next_term, left = lunar_ref.current_term(now)
+
+    c.text_cjk_center(52, "%d月" % now.month, MUTED)
+    c.text_center(74, "%d" % now.day, "3216", FG)
+    c.text_cjk_center(118, ("闰" if isleap else "") + lname + ldayname, ACCENT)
+    if term:
+        c.text_cjk_center(144, term, MUTED)
+    else:
+        c.text_cjk_center(144, "距%s %d天" % (next_term, left), MUTED)
+    wd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+    c.text_cjk_center(170, wd[now.weekday()], MUTED)
+
 
 
 

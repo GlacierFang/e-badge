@@ -32,3 +32,12 @@
   - 许可证文件：firmware/src/gfx/tjdec/LICENSE
 - **修改**：把 RT-Thread 的 rtthread.h 换成 tjpgd_config.h（输出 RGB565、输入缓冲 512B、1:1）。
 - 输出是**原生小端 RGB565**，与固件帧缓冲一致，**不需要换字节序**。
+
+## zhdate（农历表）
+
+- **用途**：固件的农历换算（1900..2100 年份码表 + 春节日期表）
+- **来源**：https://pypi.org/project/zhdate/ （MIT）—— 工作区 vendor/zhdate
+- **处理**：只抽取数据表 vendor 到 firmware/tools/lunar_data.txt，由 firmware/tools/gen_lunar.py
+  转成 C 数组（firmware/src/cal/lunar_table.h）；**固件不依赖 Python 库**。
+- **校验**：固件的换算结果由 firmware/tools/check_cal.py 与 zhdate 逐日对照（2020..2030 零差异）。
+
