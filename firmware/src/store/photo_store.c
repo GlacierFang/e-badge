@@ -19,6 +19,7 @@ static uint32_t s_expect_crc = 0;
 static uint32_t s_crc = 0;
 static uint32_t s_written = 0;
 static uint32_t s_expect_size = 0;
+static char s_final[40];
 
 static uint32_t crc32_update(uint32_t crc, const uint8_t *buf, int len)
 {
@@ -65,11 +66,31 @@ int photo_store_init(void)
     return 0;
 }
 
+/* 把 App 传来的文件名清洗成安全的 8.3 以内名字（只留字母数字 _ - .；必须以 .jpg 结尾） */
+static void sanitize_name(const char *name, char *out, int cap)
+{
+    int n = 0;
+    if (name) {
+        for (const char *p = name; *p && n < cap - 1; p++) {
+            char c = *p;
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.') {
+                out[n++] = c;
+            }
+        }
+    }
+    out[n] = 0;
+    int ok = n > 4 && strcmp(out + n - 4, ".jpg") == 0;
+    if (!ok || strstr(out, "..") || out[0] == '.') {
+        snprintf(out, (size_t)cap, "p_%03d.jpg", s_count);
+    }
+}
+
 int photo_begin(const char *name, uint32_t size, uint32_t crc32)
 {
     photo_abort();
     snprintf(s_tmp, sizeof(s_tmp), "%s/.tmp", MOUNT_POINT);
-    (void)name;
+    sanitize_name(name, s_final, sizeof(s_final));
     s_fp = fopen(s_tmp, "wb");
     if (!s_fp) return -1;
     s_expect_size = size;
@@ -89,6 +110,16 @@ int photo_write(const uint8_t *data, int len)
     return 0;
 }
 
+/* 收图是否已收满（收满后由调用方 commit） */
+int photo_upload_done(void)
+{
+    return s_fp != NULL && s_expect_size > 0 && s_written >= s_expect_size;
+}
+
+uint32_t photo_written(void)
+{
+    return s_written;
+}
 int photo_commit(void)
 {
     if (!s_fp) return -1;
@@ -103,9 +134,9 @@ int photo_commit(void)
         photo_abort();
         return -3;
     }
-    /* 改名成正式名：p_<序号>.jpg */
+    /* 改名成正式名（App 给的 p_<时间戳>.jpg，清洗后） */
     char final[64];
-    snprintf(final, sizeof(final), "%s/p_%03d.jpg", MOUNT_POINT, s_count);
+    snprintf(final, sizeof(final), "%s/%s", MOUNT_POINT, s_final);
     remove(final);
     if (rename(s_tmp, final) != 0) {
         photo_abort();

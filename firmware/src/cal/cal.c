@@ -155,32 +155,32 @@ void cal_current_term(int y, int m, int d, int *cur_idx, int *next_idx, int *day
     *cur_idx = -1;
     *next_idx = 0;
     *days_left = 0;
-    /* 找最近的节气（今天之前 7 天内算"上一个"，今天算"今日"） */
-    int best = -1;
-    int best_delta = 999;
+    long long today = days_from_civil(y, m, d);
+
+    /* 今天正好是节气 */
     for (int i = 0; i < 24; i++) {
         int tm, td;
         term_date(y, i, &tm, &td);
-        int delta = (m - tm) * 31 + (d - td);   /* 近似天数差 */
-        if (delta == 0) {
+        if (days_from_civil(y, tm, td) == today) {
             *cur_idx = i;
             *next_idx = (i + 1) % 24;
             *days_left = 0;
             return;
         }
-        if (delta > 0 && delta < best_delta) {
-            best_delta = delta;
-            best = i;
+    }
+    /* 下一个节气：本年剩余；都没有就看次年 */
+    for (int yy = y; yy <= y + 1; yy++) {
+        for (int i = 0; i < 24; i++) {
+            int tm, td;
+            term_date(yy, i, &tm, &td);
+            long long t = days_from_civil(yy, tm, td);
+            if (t > today) {
+                *next_idx = i;
+                *days_left = (int)(t - today);
+                return;
+            }
         }
     }
-    /* best = 最近刚过的节气；下一个节气是 best+1（跨年时循环） */
-    int next = (best + 1) % 24;
-    *next_idx = next;
-    int nm, nd;
-    term_date(y, next, &nm, &nd);
-    int left = (nm - m) * 31 + (nd - d);
-    if (left < 0) left += 372;
-    *days_left = left;
 }
 
 /* ---------------- 星期 ---------------- */

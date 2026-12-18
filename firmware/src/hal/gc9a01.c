@@ -6,6 +6,7 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
+#include <string.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
@@ -55,8 +56,12 @@ static void lcd_run_init_seq(void)
                 vTaskDelay(pdMS_TO_TICKS(LCD_CMD_DELAY_MS));
             }
         } else {
+            /* DMA 的 tx_buffer 需要在内部 RAM：把 flash 里的序列拷到栈上再发 */
+            uint8_t tmp[64];
+            if (len > sizeof(tmp)) { i += len; continue; }
+            memcpy(tmp, &p[i], len);
             lcd_cmd(cmd);
-            lcd_data(&p[i], len);
+            lcd_data(tmp, len);
             i += len;
         }
     }
@@ -178,4 +183,19 @@ void lcd_wake(void)
 {
     lcd_cmd(0x11);               /* 唤醒 */
     vTaskDelay(pdMS_TO_TICKS(LCD_CMD_DELAY_MS));
+}
+
+/* 整屏刷新：一次设好窗口，逐行把 RGB565 大端序刷进去（静态行缓冲，无 malloc） */
+void lcd_blit_full(const uint16_t *pixels)
+{
+    static uint8_t line[LCD_WIDTH * 2];
+    lcd_set_window(0, 0, LCD_WIDTH, LCD_HEIGHT);
+    for (int y = 0; y < LCD_HEIGHT; y++) {
+        const uint16_t *src = &pixels[y * LCD_WIDTH];
+        for (int i = 0; i < LCD_WIDTH; i++) {
+            line[i * 2] = (uint8_t)(src[i] >> 8);
+            line[i * 2 + 1] = (uint8_t)(src[i] & 0xFF);
+        }
+        lcd_data(line, sizeof(line));
+    }
 }

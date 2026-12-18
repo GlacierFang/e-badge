@@ -36,25 +36,25 @@ static const res_img_t res_images[] = {
     { "weather_showers", res_weather_showers, 32, 32 },  /* 阵雨 —— WMO 80,81,82 */
     { "weather_snow_showers", res_weather_snow_showers, 32, 32 },  /* 阵雪 —— WMO 85 */
     { "weather_thunder", res_weather_thunder, 32, 32 },  /* 雷暴 —— WMO 95,96,99 */
-    { "card_card_gallery", res_card_card_gallery, 48, 48 },  /* 图库（相框/山与太阳）—— 卡 ID 0 */
-    { "card_card_clock", res_card_card_clock, 48, 48 },  /* 圆形时钟 —— 卡 ID 1 */
-    { "card_card_weather", res_card_card_weather, 48, 48 },  /* 天气与日昼月相 —— 卡 ID 2 */
-    { "card_card_qr", res_card_card_qr, 48, 48 },  /* 微信二维码名片 —— 卡 ID 3 */
-    { "card_card_woodfish", res_card_card_woodfish, 48, 48 },  /* 电子木鱼 —— 卡 ID 4 */
-    { "card_card_wheel", res_card_card_wheel, 48, 48 },  /* 动态转盘 —— 卡 ID 5 */
-    { "card_card_lamp", res_card_card_lamp, 48, 48 },  /* 氛围灯/应援灯牌 —— 卡 ID 6 */
-    { "card_card_remote", res_card_card_remote, 48, 48 },  /* BLE HID 遥控器 —— 卡 ID 7 */
-    { "card_card_notify", res_card_card_notify, 48, 48 },  /* 通知/歌词副屏 —— 卡 ID 8 */
-    { "card_card_timer", res_card_card_timer, 48, 48 },  /* 倒计时/番茄钟 —— 卡 ID 9（P1） */
-    { "card_card_calendar", res_card_card_calendar, 48, 48 },  /* 日历/农历/节气 —— 卡 ID 10（P1） */
-    { "key_key_camera", res_key_key_camera, 24, 24 },  /* 相机快门 —— 遥控器卡：拍照 */
-    { "key_key_page", res_key_key_page, 24, 24 },  /* 翻页 —— 遥控器卡：上一张/下一张 */
-    { "key_key_vol_up", res_key_key_vol_up, 24, 24 },  /* 喇叭+加号 —— 遥控器卡：音量+ */
-    { "key_key_vol_down", res_key_key_vol_down, 24, 24 },  /* 喇叭+减号 —— 遥控器卡：音量- */
-    { "ui_ui_cursor", res_ui_ui_cursor, 24, 24 },  /* 向下三角 —— 菜单当前项光标 */
-    { "ui_ui_arrow_left", res_ui_ui_arrow_left, 24, 24 },  /* 左箭头 —— 菜单横向滚动提示 */
-    { "ui_ui_arrow_right", res_ui_ui_arrow_right, 24, 24 },  /* 右箭头 —— 菜单横向滚动提示 */
-    { "ui_ui_check", res_ui_ui_check, 24, 24 },  /* 对勾 —— 倒计时已完成 */
+    { "card_gallery", res_card_card_gallery, 48, 48 },  /* 图库（相框/山与太阳）—— 卡 ID 0 */
+    { "card_clock", res_card_card_clock, 48, 48 },  /* 圆形时钟 —— 卡 ID 1 */
+    { "card_weather", res_card_card_weather, 48, 48 },  /* 天气与日昼月相 —— 卡 ID 2 */
+    { "card_qr", res_card_card_qr, 48, 48 },  /* 微信二维码名片 —— 卡 ID 3 */
+    { "card_woodfish", res_card_card_woodfish, 48, 48 },  /* 电子木鱼 —— 卡 ID 4 */
+    { "card_wheel", res_card_card_wheel, 48, 48 },  /* 动态转盘 —— 卡 ID 5 */
+    { "card_lamp", res_card_card_lamp, 48, 48 },  /* 氛围灯/应援灯牌 —— 卡 ID 6 */
+    { "card_remote", res_card_card_remote, 48, 48 },  /* BLE HID 遥控器 —— 卡 ID 7 */
+    { "card_notify", res_card_card_notify, 48, 48 },  /* 通知/歌词副屏 —— 卡 ID 8 */
+    { "card_timer", res_card_card_timer, 48, 48 },  /* 倒计时/番茄钟 —— 卡 ID 9（P1） */
+    { "card_calendar", res_card_card_calendar, 48, 48 },  /* 日历/农历/节气 —— 卡 ID 10（P1） */
+    { "key_camera", res_key_key_camera, 24, 24 },  /* 相机快门 —— 遥控器卡：拍照 */
+    { "key_page", res_key_key_page, 24, 24 },  /* 翻页 —— 遥控器卡：上一张/下一张 */
+    { "key_vol_up", res_key_key_vol_up, 24, 24 },  /* 喇叭+加号 —— 遥控器卡：音量+ */
+    { "key_vol_down", res_key_key_vol_down, 24, 24 },  /* 喇叭+减号 —— 遥控器卡：音量- */
+    { "ui_cursor", res_ui_ui_cursor, 24, 24 },  /* 向下三角 —— 菜单当前项光标 */
+    { "ui_arrow_left", res_ui_ui_arrow_left, 24, 24 },  /* 左箭头 —— 菜单横向滚动提示 */
+    { "ui_arrow_right", res_ui_ui_arrow_right, 24, 24 },  /* 右箭头 —— 菜单横向滚动提示 */
+    { "ui_check", res_ui_ui_check, 24, 24 },  /* 对勾 —— 倒计时已完成 */
     { "bitmap_woodfish", res_bitmap_woodfish, 96, 96 },  /* 木鱼图形（剪影）—— 木鱼卡中央；敲击回弹由固件程序缩放，只要这一张 */
 };
 

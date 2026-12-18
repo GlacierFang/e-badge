@@ -89,7 +89,7 @@ export default {
       merit: 0,
       notice: '',
       effect: 1,
-      hidKey: 4,
+      hidKey: 0,
       timerMin: 25,
       color: '#FFC24B',
       brightness: 80,

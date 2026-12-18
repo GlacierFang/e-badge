@@ -26,6 +26,8 @@ typedef enum {
 void hid_init(void);
 int  hid_send_key(hid_key_t key);
 int  hid_ready(void);
+/* 主循环里调用：定时补发松开报告 */
+void hid_tick(uint32_t now_ms);
 void hid_on_connect(uint16_t conn_handle);
 void hid_on_disconnect(void);
 void hid_on_subscribe(uint16_t attr_handle);

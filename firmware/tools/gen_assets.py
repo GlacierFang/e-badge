@@ -121,7 +121,9 @@ def gen_index(files):
     lines.append("")
     lines.append("static const res_img_t res_images[] = {")
     for cat, name, sym, w, h, desc in files:
-        lines.append("    { \"%s_%s\", %s, %d, %d },  /* %s */" % (cat, name, sym, w, h, desc))
+        # 清单里 card_*/key_*/ui_* 名字自带类前缀，不能再拼一次（否则查不到图）
+        key = name if name.startswith(cat + "_") else cat + "_" + name
+        lines.append("    { \"%s\", %s, %d, %d },  /* %s */" % (key, sym, w, h, desc))
     lines.append("};")
     lines.append("")
     lines.append("#define RES_IMAGE_COUNT (int)(sizeof(res_images) / sizeof(res_images[0]))")

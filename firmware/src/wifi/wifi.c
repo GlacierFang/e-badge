@@ -68,11 +68,17 @@ static void load_cfg(void)
     nvs_close(h);
 }
 
-void wifi_init(void)
+static int s_inited = 0;
+
+/* 真正把 Wi-Fi 拉起来（只在第一次调用时初始化协议栈） */
+static void wifi_boot(void)
 {
-    load_cfg();
-    if (!s_ssid[0]) {
-        ESP_LOGI(TAG, "没有配过 Wi-Fi，兜底取数不启用");
+    if (s_inited) {
+        wifi_config_t wc = { 0 };
+        strncpy((char *)wc.sta.ssid, s_ssid, sizeof(wc.sta.ssid) - 1);
+        strncpy((char *)wc.sta.password, s_pwd, sizeof(wc.sta.password) - 1);
+        esp_wifi_set_config(WIFI_IF_STA, &wc);
+        esp_wifi_connect();
         return;
     }
     ESP_ERROR_CHECK(esp_netif_init());
@@ -91,7 +97,29 @@ void wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
 
-    ESP_LOGI(TAG, "Wi-Fi 配置就绪 ssid=%s", s_ssid);
+    ESP_LOGI(TAG, "Wi-Fi 已启动 ssid=%s", s_ssid);
+    s_inited = 1;
+}
+
+void wifi_init(void)
+{
+    load_cfg();
+    if (!s_ssid[0]) {
+        ESP_LOGI(TAG, "没有配过 Wi-Fi，兜底取数不启用");
+        return;
+    }
+    wifi_boot();
+}
+
+/* App 通过 BLE 下发了新的 Wi-Fi 配置：重读 NVS 并立刻生效，不用重启 */
+void wifi_apply(void)
+{
+    load_cfg();
+    if (!s_ssid[0]) return;
+    s_last_try = 0;
+    s_backoff = 5000;
+    s_last_fetch = 0;
+    wifi_boot();
 }
 
 int wifi_weather_stale(void)

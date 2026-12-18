@@ -16,6 +16,7 @@ export const PKG = {
   BUTTON: 0x05,
   NET_STATUS: 0x06,
   WIFI_CRED: 0x07,
+  STATE: 0x09,
 
   SET_TIME: 0x10,
   SET_WEATHER: 0x11,
@@ -29,6 +30,8 @@ export const PKG = {
   PING: 0x19,
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
+  SET_KEY: 0x1D,
+  DEL_PHOTO: 0x1E,
   SET_TIMER: 0x1F,
   AUTH: 0x1A,
   AUTH_RESULT: 0x08,

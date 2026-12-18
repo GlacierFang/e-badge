@@ -13,6 +13,8 @@
 #include <stdint.h>
 
 void wifi_init(void);
+/* 配网参数更新后调用：重读 NVS 并立刻生效 */
+void wifi_apply(void);
 /* 由主循环周期调用 */
 void wifi_tick(uint32_t now_ms);
 /* 设备当前拿到的天气是不是"陈旧"的（超 TTL） */

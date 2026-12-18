@@ -5,6 +5,7 @@
 
 #include "esp_log.h"
 #include "esp_random.h"
+#include "host/ble_att.h"
 #include "host/ble_gatt.h"
 #include "host/ble_uuid.h"
 #include "host/ble_hs.h"
@@ -14,6 +15,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -160,9 +162,15 @@ static int gap_event(struct ble_gap_event *event, void *arg);
 static void start_adv(void)
 {
     static const char *name = "E-Badge";
+    static const ble_uuid16_t hid_uuid = BLE_UUID16_INIT(0x1812);
+    static const ble_uuid16_t *uuids16[1] = { &hid_uuid };
     struct ble_hs_adv_fields fields;
     memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_DISC_LTD;
+    /* 安卓要看到广播里有 0x1812 才会把设备当 HID 输入设备 */
+    fields.uuids16 = uuids16;
+    fields.num_uuids16 = 1;
+    fields.uuids16_is_complete = 1;
     fields.name = (uint8_t *)name;
     fields.name_len = (uint8_t)strlen(name);
     fields.name_is_complete = 1;
@@ -203,8 +211,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             start_adv();
             return 0;
         case BLE_GAP_EVENT_SUBSCRIBE:
-            if (event->subscribe.attr_handle) {
-                s_notify_handle = event->subscribe.attr_handle;
+            if (event->subscribe.attr_handle == s_notify_handle) {
                 ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_handle);
                 send_hello();
             }
@@ -227,6 +234,11 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "ensure_addr rc=%d", rc); return; }
     rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
     if (rc != 0) { ESP_LOGE(TAG, "infer_auto rc=%d", rc); return; }
+    /* 首选 MTU 拉大：App 请求 512 时直接接受（状态快照/图片分包都超过默认 20 字节） */
+    ble_att_set_preferred_mtu(512);
+    /* GAP / GATT 基本服务（0x1800 / 0x1801）—— 对照 IDF bleprph 示例 */
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
     rc = ble_gatts_count_cfg(GATT_SVCS);
     if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
     rc = ble_gatts_add_svcs(GATT_SVCS);

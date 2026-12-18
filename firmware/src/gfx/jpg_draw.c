@@ -39,7 +39,8 @@ static int jpg_out_func(JDEC *jd, void *bitmap, JRECT *rect)
     int w = rect->right - rect->left + 1;
     for (int y = rect->top; y <= rect->bottom; y++) {
         for (int x = 0; x < w; x++) {
-            gfx_pixel(rect->left + x, y, src[(y - rect->top) * w + x]);
+            /* 屏开 0x21 反显：帧缓冲存的值要取反补偿，与 gfx_color 一致 */
+            gfx_pixel(rect->left + x, y, (uint16_t)(0xFFFF - src[(y - rect->top) * w + x]));
         }
     }
     return 0;   /* 0 = 继续解码 */

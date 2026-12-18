@@ -185,15 +185,51 @@ void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t co
     gfx_text_ascii(x, y, s, font, color);
 }
 
+/** UTF-8 解码一个码位；非法字节当 '?' 处理。返回后继指针。 */
+static const char *utf8_next(const char *p, uint32_t *cp)
+{
+    unsigned char c = (unsigned char)p[0];
+    if (c < 0x80) { *cp = c; return p + 1; }
+    if ((c & 0xE0) == 0xC0 && p[1]) {
+        *cp = (uint32_t)(((c & 0x1F) << 6) | ((unsigned char)p[1] & 0x3F));
+        return p + 2;
+    }
+    if ((c & 0xF0) == 0xE0 && p[1] && p[2]) {
+        *cp = (uint32_t)(((c & 0x0F) << 12) | (((unsigned char)p[1] & 0x3F) << 6) |
+                        ((unsigned char)p[2] & 0x3F));
+        return p + 3;
+    }
+    if ((c & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) {
+        *cp = (uint32_t)(((c & 0x07) << 18) | (((unsigned char)p[1] & 0x3F) << 12) |
+                        (((unsigned char)p[2] & 0x3F) << 6) | ((unsigned char)p[3] & 0x3F));
+        return p + 4;
+    }
+    *cp = '?';
+    return p + 1;
+}
+
+/* 混合文本（中文 + ASCII）的像素宽度：ASCII 9px，其它（16x16 字库）17px */
+int gfx_text_cjk_width(const char *s)
+{
+    int w = 0;
+    for (const char *p = s; *p;) {
+        uint32_t cp;
+        p = utf8_next(p, &cp);
+        w += (cp < 0x80) ? 9 : 17;
+    }
+    return w > 0 ? w - 1 : 0;
+}
+
 void gfx_text_cjk(int x, int y, const char *s, uint16_t color)
 {
     int cx = x;
-    for (const char *p = s; *p; p++) {
-        uint32_t cp = (unsigned char)*p;
+    for (const char *p = s; *p;) {
+        uint32_t cp;
+        p = utf8_next(p, &cp);
         if (cp < 0x80) {
             /* ASCII 走 8x16 */
             const uint8_t *data = font_8x16.data;
-            int idx = cp - 32;
+            int idx = (int)cp - 32;
             if (idx >= 0) {
                 for (int row = 0; row < 16; row++) {
                     for (int col = 0; col < 8; col++) {
@@ -205,20 +241,20 @@ void gfx_text_cjk(int x, int y, const char *s, uint16_t color)
             cx += 9;
             continue;
         }
-        /* 字库按 codepoint 升序 -> 二分查找（3756 字时线性扫太慢） */
+        /* 字库按 codepoint 升序 -> 二分查找 */
         const cjk_glyph_t *g = NULL;
         int lo = 0, hi = FONT_CJK16_COUNT - 1;
         while (lo <= hi) {
             int mid = (lo + hi) / 2;
-            if (font_cjk16[mid].cp == (uint32_t)cp) { g = &font_cjk16[mid]; break; }
-            if (font_cjk16[mid].cp < (uint32_t)cp) lo = mid + 1;
+            if (font_cjk16[mid].cp == cp) { g = &font_cjk16[mid]; break; }
+            if (font_cjk16[mid].cp < cp) lo = mid + 1;
             else hi = mid - 1;
         }
         if (g) {
             for (int row = 0; row < 16; row++) {
                 for (int col = 0; col < 16; col++) {
                     uint8_t byte = g->bits[row * 2 + (col >> 3)];
-                    /* Unifont 子集是 **bit7 在左** */
+                    /* Unifont 子集是 bit7 在左 */
                     if ((byte >> (7 - (col & 7))) & 1) gfx_pixel(cx + col, y + row, color);
                 }
             }
@@ -229,9 +265,7 @@ void gfx_text_cjk(int x, int y, const char *s, uint16_t color)
 
 void gfx_text_cjk_center(int y, const char *s, uint16_t color)
 {
-    int len = 0;
-    for (const char *p = s; *p; p++) len++;
-    int w = len * 17 - 1;
+    int w = gfx_text_cjk_width(s);
     int x = (GFX_W - w) / 2;
     if (x < 0) x = 0;
     gfx_text_cjk(x, y, s, color);
@@ -294,7 +328,5 @@ int gfx_draw_res_scaled(const char *name, int cx, int cy, int pct)
 
 void gfx_flush(void)
 {
-    for (int y = 0; y < GFX_H; y++) {
-        lcd_blit_row(0, y, GFX_W, &s_fb[y * GFX_W]);
-    }
+    lcd_blit_full(s_fb);
 }

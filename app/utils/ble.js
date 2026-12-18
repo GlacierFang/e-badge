@@ -1,4 +1,4 @@
-/* 电子吧 —— BLE 连接封装（uni-app / Android）
+/* 电子吧唧 —— BLE 连接封装（uni-app / Android）
  *
  * 服务与特征见 docs/02-BLE通信协议.md：
  *   Service  0000fe60-0000-1000-8000-00805f9b34fb
@@ -7,9 +7,12 @@
  */
 import { decode } from './protocol.js'
 
-const SERVICE_UUID = '0000fe60-0000-1000-8000-00805f9b34fb'
-const WRITE_UUID = '0000fe61-0000-1000-8000-00805f9b34fb'
-const NOTIFY_UUID = '0000fe62-0000-1000-8000-00805f9b34fb'
+/* 设备回包的 UUID 大小写不定，统一按大写比较 */
+const SERVICE_UUID = '0000FE60-0000-1000-8000-00805F9B34FB'
+const WRITE_UUID = '0000FE61-0000-1000-8000-00805F9B34FB'
+const NOTIFY_UUID = '0000FE62-0000-1000-8000-00805F9B34FB'
+
+const up = u => String(u || '').toUpperCase()
 
 export const state = {
   deviceId: null,
@@ -26,6 +29,7 @@ export const state = {
   authed: false,
   status: {},          // 设备状态快照（0x09 STATE）
   enabledMask: 0,
+  mtu: 23,
 }
 
 const listeners = []
@@ -34,41 +38,126 @@ export function onPacket(fn) {
   listeners.push(fn)
 }
 
+export function offPacket(fn) {
+  const i = listeners.indexOf(fn)
+  if (i >= 0) listeners.splice(i, 1)
+}
+
 function emit(pkt) {
-  listeners.forEach(fn => {
+  listeners.slice().forEach(fn => {
     try { fn(pkt) } catch (e) { console.error(e) }
   })
 }
 
-export function isAndroid() {
+const wait = ms => new Promise(r => setTimeout(r, ms))
+
+/* Android 13+ 需要运行时授予"附近设备"权限，扫之前先要一遍 */
+function requestPermissions() {
   // #ifdef APP-PLUS
-  return true
+  return new Promise(resolve => {
+    try {
+      plus.android.requestPermissions(
+        [
+          'android.permission.BLUETOOTH_SCAN',
+          'android.permission.BLUETOOTH_CONNECT',
+          'android.permission.ACCESS_FINE_LOCATION',
+        ],
+        () => resolve(true),
+        () => resolve(false)
+      )
+    } catch (e) { resolve(true) }
+  })
   // #endif
-  return false
+  // #ifndef APP-PLUS
+  return Promise.resolve(true)
+  // #endif
 }
 
-export function scan(timeout = 8000) {
+export function openAdapter() {
   return new Promise((resolve, reject) => {
+    uni.openBluetoothAdapter({
+      success: () => resolve(true),
+      fail: e => reject(new Error('蓝牙不可用：' + ((e && e.errMsg) || ''))),
+    })
+  })
+}
+
+/* 扫描：必须用 onBluetoothDeviceFound 收设备；startBluetoothDevicesDiscovery 的 success 不返回列表 */
+export function scan(timeout = 8000) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      await requestPermissions()
+      await openAdapter()
+    } catch (e) {
+      return reject(e)
+    }
+    const found = []
+    let done = false
+    const finish = err => {
+      if (done) return
+      done = true
+      uni.stopBluetoothDevicesDiscovery({ fail: () => {} })
+      if (typeof uni.offBluetoothDeviceFound === 'function') uni.offBluetoothDeviceFound()
+      if (err) reject(err)
+      else resolve(found.slice())
+    }
+    uni.onBluetoothDeviceFound(res => {
+      const list = (res && res.devices) || []
+      list.forEach(d => {
+        const nm = d.name || d.localName || ''
+        if (!/E-?Badge/i.test(nm)) return
+        if (!found.some(x => x.deviceId === d.deviceId)) {
+          found.push({ deviceId: d.deviceId, name: nm, RSSI: d.RSSI })
+        }
+      })
+      if (found.length) finish()
+    })
     uni.startBluetoothDevicesDiscovery({
       allowDuplicatesKey: false,
       powerLevel: 'high',
-      success: res => {
-        const list = (res.devices || []).filter(d => /E-?Badge/i.test(d.name || ''))
-        if (list.length) {
-          uni.stopBluetoothDevicesDiscovery({})
-          resolve(list)
-        } else {
-          uni.stopBluetoothDevicesDiscovery({})
-          reject(new Error('没找到 E-Badge 设备'))
-        }
-      },
-      fail: err => reject(err),
+      fail: e => finish(new Error((e && e.errMsg) || '扫描失败')),
     })
     setTimeout(() => {
-      uni.stopBluetoothDevicesDiscovery({})
-      reject(new Error('扫描超时'))
+      finish(found.length ? null : new Error('没找到 E-Badge 设备'))
     }, timeout)
   })
+}
+
+/* 连上之后：协商 MTU（Android 主动请求；默认 23 只能写 20 字节）→ 发现服务/特征 → 订阅通知 */
+function afterConnect(deviceId, resolve, reject) {
+  setTimeout(() => {
+    uni.getBLEDeviceServices({
+      deviceId,
+      success: res => {
+        const svc = (res.services || []).find(s => up(s.uuid) === SERVICE_UUID)
+        if (!svc) return reject(new Error('设备上没有 e-badge 服务'))
+        state.writeServiceId = svc.uuid
+        state.notifyServiceId = svc.uuid
+        uni.getBLEDeviceCharacteristics({
+          deviceId,
+          serviceId: svc.uuid,
+          success: cr => {
+            const chars = cr.characteristics || []
+            const w = chars.find(c => up(c.uuid) === WRITE_UUID)
+            const n = chars.find(c => up(c.uuid) === NOTIFY_UUID)
+            if (!w || !n) return reject(new Error('特征不完整'))
+            state.writeCharId = w.uuid
+            state.notifyCharId = n.uuid
+            uni.notifyBLEDeviceCharacteristics({
+              deviceId,
+              serviceId: svc.uuid,
+              characteristicId: n.uuid,
+              state: true,
+              success: () => resolve(state),
+              fail: e => reject(e),
+            })
+          },
+          fail: e => reject(e),
+        })
+      },
+      fail: e => reject(e),
+    })
+  }, 300)
 }
 
 export function connect(deviceId) {
@@ -79,36 +168,17 @@ export function connect(deviceId) {
       timeout: 10000,
       success: () => {
         state.connected = true
-        uni.getBLEDeviceServices({
+        // #ifdef APP-PLUS
+        uni.setBLEMTU({
           deviceId,
-          success: res => {
-            const svc = (res.services || []).find(s => s.uuid.toUpperCase() === SERVICE_UUID)
-            if (!svc) return reject(new Error('设备上没有 e-badge 服务'))
-            state.writeServiceId = svc.uuid
-            state.notifyServiceId = svc.uuid
-            uni.getBLEDeviceCharacteristics({
-              deviceId,
-              serviceId: svc.uuid,
-              success: cr => {
-                const chars = cr.characteristics || []
-                const w = chars.find(c => c.uuid.toUpperCase() === WRITE_UUID)
-                const n = chars.find(c => c.uuid.toUpperCase() === NOTIFY_UUID)
-                if (!w || !n) return reject(new Error('特征不完整'))
-                state.writeCharId = w.uuid
-                state.notifyCharId = n.uuid
-                uni.notifyBLEDeviceCharacteristics({
-                  deviceId,
-                  serviceId: svc.uuid,
-                  characteristicId: n.uuid,
-                  state: true,
-                  success: () => resolve(state),
-                })
-              },
-              fail: e => reject(e),
-            })
-          },
-          fail: e => reject(e),
+          mtu: 512,
+          success: r => { state.mtu = (r && r.mtu) || 512 },
+          complete: () => afterConnect(deviceId, resolve, reject),
         })
+        // #endif
+        // #ifndef APP-PLUS
+        afterConnect(deviceId, resolve, reject)
+        // #endif
       },
       fail: e => reject(e),
     })
@@ -123,7 +193,7 @@ export function onNotify() {
       state.battery = pkt.payload[0]
       state.freeKb = pkt.payload[1] | (pkt.payload[2] << 8)
     } else if (pkt.type === 0x09 && pkt.json) {
-      // 设备状态快照：当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数
+      // 设备状态快照：当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数 / 图片名
       state.status = pkt.json
     } else if (pkt.type === 0x08) {
       // AUTH_RESULT: 0 成功 / 1 码错 / 2 未认证
@@ -152,15 +222,11 @@ export function send(buffer) {
   })
 }
 
-/* 分包发送：data 太大时自动切片（单包 <= 180 字节） */
-export async function sendChunked(makeChunk, total) {
-  let sent = 0
-  while (sent < total) {
-    const chunk = makeChunk(sent)
-    await send(chunk)
-    sent += chunk.length - 7
-    await new Promise(r => setTimeout(r, 20))
-  }
+/* 按协商后的 MTU 给出单包负载上限（留 3 字节 ATT 头 + 7 字节协议头） */
+export function maxChunkPayload() {
+  const mtu = state.mtu && state.mtu > 23 ? state.mtu : 23
+  const n = mtu - 3 - 7
+  return n > 20 ? Math.min(n, 240) : 13
 }
 
 export function disconnect() {

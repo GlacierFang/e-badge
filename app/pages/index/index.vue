@@ -105,7 +105,7 @@ export default {
         this.deviceName = list[0].name
         this.authed = false
         uni.hideLoading()
-        startPush()   /* 连上就推时间+天气，之后每 15 分钟一次 */
+        /* 时间/天气要等配对成功后再推（未认证的包固件会丢）—— 在 doAuth 里调 startPush */
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '连接失败', icon: 'none' })
@@ -120,6 +120,7 @@ export default {
         .catch(e => uni.showToast({ title: e.message, icon: 'none' }))
       setTimeout(() => {
         this.authed = state.authed
+        if (this.authed) startPush()   /* 配对成功：推时间+天气，之后每 15 分钟一次 */
       }, 800)
     },
     goto(id) {

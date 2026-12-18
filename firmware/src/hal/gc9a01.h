@@ -17,6 +17,8 @@
 void lcd_init(void);
 void lcd_fill_rect(int x, int y, int w, int h, uint16_t color);
 void lcd_blit_row(int x, int y, int w, const uint16_t *pixels);
+/* 整屏刷新（一次 window，静态行缓冲） */
+void lcd_blit_full(const uint16_t *pixels);
 void lcd_fill_screen(uint16_t color);
 void lcd_draw_pixel(int x, int y, uint16_t color);
 void lcd_sleep(void);

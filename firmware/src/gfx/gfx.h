@@ -68,6 +68,8 @@ void gfx_text_ascii(int x, int y, const char *s, const font_t *font, uint16_t co
 void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t color);
 void gfx_text_cjk(int x, int y, const char *s, uint16_t color);
 void gfx_text_cjk_center(int y, const char *s, uint16_t color);
+/* 混合文本像素宽度（UTF-8 解码后按字形算） */
+int  gfx_text_cjk_width(const char *s);
 
 /* 素材（自动生成于 res/res_*.h，名字如 weather_clear / card_clock） */
 int gfx_draw_res(const char *name, int x, int y, int scale);

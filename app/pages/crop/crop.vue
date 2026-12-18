@@ -27,11 +27,11 @@
 </template>
 
 <script>
-import { send, state } from '../../utils/ble.js'
+import { send, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
 
-const CHUNK = 160   /* 每包负载字节（留出包头 7 + MTAS 余量） */
+
 
 export default {
   data() {
@@ -112,6 +112,7 @@ export default {
       })
     },
     chunk(bytes, name) {
+      const CHUNK = maxChunkPayload()   /* 按协商后的 MTU 算：MTU-3(ATT)-7(包头) */
       let off = 0
       let seq = 0
       const step = () => {

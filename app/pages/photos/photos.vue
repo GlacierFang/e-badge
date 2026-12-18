@@ -33,7 +33,7 @@
 </template>
 
 <script>
-import { send, state } from '../../utils/ble.js'
+import { send, state, onPacket, offPacket } from '../../utils/ble.js'
 import { setCardsMask, delPhoto } from '../../utils/protocol.js'
 
 const LOCAL_KEY = 'ebadge_local_photos'
@@ -46,6 +46,13 @@ export default {
       deviceNames: [],
       local: {},        // name -> 本地缩略路径
     }
+  },
+  created() {
+    this._onPkt = pkt => { if (pkt && pkt.type === 0x09) this.sync() }
+    onPacket(this._onPkt)
+  },
+  beforeDestroy() {
+    if (this._onPkt) offPacket(this._onPkt)
   },
   onShow() {
     this.sync()

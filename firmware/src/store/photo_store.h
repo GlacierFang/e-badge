@@ -19,6 +19,9 @@ int  photo_begin(const char *name, uint32_t size, uint32_t crc32);
 int  photo_write(const uint8_t *data, int len);
 /* 收齐并校验 */
 int  photo_commit(void);
+/* 已收字节数是否到达 meta 里声明的 size */
+int  photo_upload_done(void);
+uint32_t photo_written(void);
 /* 放弃（出错时清理临时文件） */
 void photo_abort(void);
 

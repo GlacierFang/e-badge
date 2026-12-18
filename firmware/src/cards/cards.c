@@ -7,6 +7,7 @@
 #include "ble/hid.h"
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
+#include "app/app.h"
 
 #include <esp_timer.h>
 #include <math.h>
@@ -61,14 +62,18 @@ static const char *weather_asset(int code)
 }
 
 /* ---------------- 0 图库 ---------------- */
+static int s_gallery_drawn = -1;   /* 帧缓冲里当前放着哪张照片；-1=没有缓存 */
+
 static void gallery_render(void)
 {
     /* 照片在 App 端已裁成圆形 -> 设备上铺满整个圆屏 */
     int n = photo_count();
     if (n > 0) {
-        const char *name = photo_name(s_photo_idx % n);
-        if (name && jpg_draw_file(name) == 0) return;
+        int idx = s_photo_idx % n;
+        const char *name = photo_name(idx);
+        if (name && jpg_draw_file(name) == 0) { s_gallery_drawn = idx; return; }
     }
+    s_gallery_drawn = -1;
     /* 还没有照片：用卡片图标占位 */
     gfx_draw_res("card_gallery", 24, 24, 4);
     gfx_text_ascii_center(214, "JPG 240x240", &font_6x12, gfx_pal_muted());
@@ -110,6 +115,26 @@ static void clock_render(void)
     gfx_text_cjk_center(170, wd[tmv.tm_wday % 7], gfx_pal_muted());
 }
 
+/* WMO 天气码 -> 中文描述 */
+static const char *weather_text(int code)
+{
+    switch (code) {
+        case 0: case 1: return "晴";
+        case 2: return "多云";
+        case 3: return "阴";
+        case 45: case 48: return "雾";
+        case 51: case 53: case 55: case 56: case 57: return "毛毛雨";
+        case 61: case 80: return "小雨";
+        case 63: case 81: return "中雨";
+        case 65: case 82: return "大雨";
+        case 66: case 67: return "冻雨";
+        case 71: case 73: case 75: case 77: return "雪";
+        case 85: case 86: return "阵雪";
+        case 95: case 96: case 99: return "雷暴";
+        default: return "多云";
+    }
+}
+
 /* ---------------- 2 天气与日昼月相 ---------------- */
 static void weather_render(void)
 {
@@ -123,7 +148,7 @@ static void weather_render(void)
     gfx_text_ascii(56, 104, buf, &font_12x24, gfx_pal_fg());
     gfx_draw_res(g_state.is_day ? weather_asset(g_state.weather_code) : "weather_clear_night",
                  136, 92, 2);
-    gfx_text_cjk_center(150, "多云", gfx_pal_muted());
+    gfx_text_cjk_center(150, weather_text(g_state.weather_code), gfx_pal_muted());
 }
 
 /* ---------------- 3 微信二维码 ---------------- */
@@ -157,7 +182,7 @@ static void woodfish_click(void)
 }
 
 /* ---------------- 5 动态转盘 ---------------- */
-static char wheel_names[8][16] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
+static char wheel_names[8][24] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
 static int wheel_count = 5;
 #define WHEEL_MAX 8
 static void wheel_render(void)
@@ -192,7 +217,7 @@ static void wheel_render(void)
         float rad = deg * 0.0174532925f;
         int cx = 120 + (int)(52 * cosf(rad));
         int cy = 120 + (int)(52 * sinf(rad));
-        int w = (int)strlen(wheel_names[k]) * 17;
+        int w = gfx_text_cjk_width(wheel_names[k]);
         gfx_text_cjk(cx - w / 2, cy - 8, wheel_names[k], gfx_pal_fg());
     }
     gfx_text_ascii_center(196, "CLICK SPIN", &font_6x12, gfx_pal_muted());
@@ -269,19 +294,21 @@ static void lamp_click(void)
 
 /* ---------------- 7 BLE HID 遥控器 ---------------- */
 /* 遥控器：4 个键位图标，当前选中的高亮描边 */
-static const char *REMOTE_KEYS[4] = { "key_camera", "key_page", "key_vol_up", "key_vol_down" };
+static const char *REMOTE_KEYS[HID_KEY_COUNT] = {
+    "key_vol_up", "key_vol_down", "key_page", "key_page", "key_camera"
+};
 
 static void remote_render(void)
 {
     gfx_draw_res("card_remote", 72, 52, 2);
-    int x = 32;
-    for (int i = 0; i < 4; i++) {
+    int x = 20;
+    for (int i = 0; i < HID_KEY_COUNT; i++) {
         gfx_draw_res(REMOTE_KEYS[i], x, 162, 1);
         if (i == g_state.hid_key) {
             /* 选中：画一圈高亮框 */
             gfx_draw_rect_outline(x - 2, 160, 28, 28, gfx_pal_accent());
         }
-        x += 48;
+        x += 44;
     }
     if (hid_ready()) {
         gfx_text_cjk_center(196, "已连接", gfx_pal_muted());
@@ -335,13 +362,19 @@ static void timer_render(void)
 static void timer_click(void)
 {
     g_state.timer_running = !g_state.timer_running;
+    s_last_tick = (uint32_t)(esp_timer_get_time() / 1000);
 }
 static void timer_tick(uint32_t now)
 {
-    if (g_state.timer_running && now - s_last_tick >= 1000) {
-        if (g_state.timer_left > 0) g_state.timer_left--;
+    if (!g_state.timer_running) {
+        s_last_tick = now;
+        return;
     }
-    s_last_tick = now;
+    if (now - s_last_tick >= 1000) {
+        s_last_tick += 1000;
+        if (g_state.timer_left > 0) g_state.timer_left--;
+        if (g_state.timer_left == 0) g_state.timer_running = 0;
+    }
 }
 
 /* ---------------- 10 日历 / 农历 / 节气 ---------------- */
@@ -412,7 +445,7 @@ void menu_open(void) { s_menu_open = 1; }
 void menu_close(void) { s_menu_open = 0; }
 int menu_is_open(void) { return s_menu_open; }
 
-void menu_render(int sel, int count)
+void menu_render(const int *ids, int count, int sel)
 {
     if (!s_menu_open) return;
     /* 底板 */
@@ -429,12 +462,14 @@ void menu_render(int sel, int count)
         "card_wheel", "card_lamp", "card_remote", "card_notify", "card_timer", "card_calendar",
     };
     for (int k = 0; k < 3; k++) {
-        int id = idx[k];
-        if (id < 0) id += count;
-        if (id >= count) id -= count;
-        if (id < 0) continue;
+        int pos = idx[k];
+        if (pos < 0) pos += count;
+        if (pos >= count) pos -= count;
+        if (pos < 0 || pos >= count) continue;
+        int id = ids[pos];
+        if (id < 0 || id >= CARD_COUNT) continue;
         gfx_draw_res(icons[id], xs[k], 74, 1);
-        int w = (int)strlen(menu_labels[id]) * 17;
+        int w = gfx_text_cjk_width(menu_labels[id]);
         gfx_text_cjk(xs[k] + 24 - w / 2, 130, menu_labels[id], gfx_pal_fg());
     }
     /* 左右提示箭头 */
@@ -459,9 +494,11 @@ void cards_set_wheel_json(const char *json)
         if (*p != '"') break;
         p++;
         int i = 0;
-        while (*p && *p != '"' && i < 15) {
+        while (*p && *p != '"' && i < (int)sizeof(wheel_names[n]) - 1) {
             wheel_names[n][i++] = *p++;
         }
+        /* 不要把一个汉字的 UTF-8 三字节截断在中间 */
+        while (i > 0 && ((unsigned char)wheel_names[n][i - 1] & 0xC0) == 0x80) i--;
         wheel_names[n][i] = 0;
         while (*p && *p != '"') p++;
         if (*p == '"') p++;
@@ -474,6 +511,7 @@ void cards_init(void)
 {
     s_gallery_at = esp_timer_get_time() / 1000;
     s_last_tick = s_gallery_at;
+    s_gallery_drawn = -1;
 }
 
 void cards_tick(uint32_t now_ms)
@@ -483,9 +521,33 @@ void cards_tick(uint32_t now_ms)
     }
 }
 
+void cards_invalidate(void)
+{
+    s_gallery_drawn = -1;
+}
+
+/* 启用掩码 -> 卡片 id 列表（App 的「循环池」）；全关时回退为全部 */
+int cards_enabled(int *ids, int max)
+{
+    int mask = app_enabled_mask();
+    int n = 0;
+    for (int i = 0; i < CARD_COUNT && n < max; i++) {
+        if (mask & (1 << i)) ids[n++] = i;
+    }
+    if (n == 0) {
+        for (int i = 0; i < CARD_COUNT && n < max; i++) ids[n++] = i;
+    }
+    return n;
+}
+
 void cards_render(int card_id)
 {
     if (card_id < 0 || card_id >= CARD_COUNT) return;
+    if (card_id == 0 && s_gallery_drawn >= 0) {
+        int n = photo_count();
+        if (n > 0 && s_gallery_drawn == (s_photo_idx % n)) return;  /* 帧缓冲还是这张图，别重解 */
+    }
+    s_gallery_drawn = -1;
     gfx_clear(COL_BG);
     g_cards[card_id].render();
 }

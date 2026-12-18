@@ -92,8 +92,6 @@ export default {
       this.logs.unshift('[' + new Date().toLocaleTimeString() + '] type=0x' + pkt.type.toString(16))
       if (this.logs.length > 100) this.logs.pop()
     })
-  },
-  created() {
     const c = getCity()
     if (c) this.city = c
   },
@@ -122,7 +120,10 @@ export default {
       send(setIdle(v)).catch(() => {})
     },
     saveWifi() {
-      send(setWifi({ ssid: this.ssid, pwd: this.pwd, lat: 399042, lon: 1164074, refreshSec: 1800 }))
+      /* 坐标按 ×10000 定点传（与固件 wifi.c 一致）；设备自己取天气时用 App 选的城市 */
+      const lat = Math.round((this.city.lat || 39.9042) * 10000)
+      const lon = Math.round((this.city.lon || 116.4074) * 10000)
+      send(setWifi({ ssid: this.ssid, pwd: this.pwd, lat, lon, refreshSec: 1800 }))
         .then(() => uni.showToast({ title: '已下发', icon: 'none' }))
         .catch(e => uni.showToast({ title: e.message, icon: 'none' }))
     },

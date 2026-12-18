@@ -5,6 +5,7 @@
 #include "ble/proto.h"
 #include "cards/cards.h"
 #include "store/photo_store.h"
+#include "wifi/wifi.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -154,26 +155,40 @@ void ble_on_packet(const proto_pkt_t *pkt)
         case PKG_SET_IMG_META: {
             memcpy(json, pkt->payload, (size_t)len);
             json[len] = 0;
-            char name[32];
+            char name[32] = {0};
             int size = 0, crc = 0;
-            json_str(json, "name", name, sizeof(name));
+            if (json_str(json, "name", name, sizeof(name)) < 0) {
+                ESP_LOGW(TAG, "收图元数据缺 name");
+                break;
+            }
             json_int(json, "size", &size);
             json_int(json, "crc32", &crc);
-            if (photo_begin(name, (uint32_t)size, (uint32_t)crc) != 0) {
+            if (size <= 0 || photo_begin(name, (uint32_t)size, (uint32_t)crc) != 0) {
                 ESP_LOGW(TAG, "开始收图失败");
             }
             break;
         }
         case PKG_IMG_CHUNK: {
+            /* 回进度：prog[0]=状态(0 收集中/1 完成/2 失败)，prog[1..2]=已收字节数低 16 位 LE */
+            uint8_t prog[3] = { 0, 0, 0 };
             if (photo_write(pkt->payload, (int)pkt->len) != 0) {
                 ESP_LOGW(TAG, "写图片块失败");
                 photo_abort();
+                prog[0] = 2;
+            } else if (photo_upload_done()) {
+                int rc = photo_commit();
+                if (rc == 0) {
+                    prog[0] = 1;
+                    ESP_LOGI(TAG, "图片已保存，共 %d 张", photo_count());
+                    ble_send_state();
+                } else {
+                    prog[0] = 2;
+                    ESP_LOGW(TAG, "图片校验/保存失败 rc=%d", rc);
+                }
             }
-            /* 回进度：已收字节数（低 16 位）+ 状态 */
-            uint8_t prog[3];
-            prog[0] = 0;
-            prog[1] = 0;
-            prog[2] = 0;
+            uint32_t w = photo_written();
+            prog[1] = (uint8_t)(w & 0xFF);
+            prog[2] = (uint8_t)((w >> 8) & 0xFF);
             ble_send(PKG_IMG_PROGRESS, prog, 3);
             break;
         }
@@ -224,9 +239,14 @@ void ble_on_packet(const proto_pkt_t *pkt)
                 if (nvs_open("ebadge", NVS_READWRITE, &h) == ESP_OK) {
                     nvs_set_str(h, "ssid", ssid);
                     nvs_set_str(h, "pwd", pwd);
+                    int v;
+                    if (json_int(json, "lat", &v)) nvs_set_i32(h, "lat", v);
+                    if (json_int(json, "lon", &v)) nvs_set_i32(h, "lon", v);
+                    if (json_int(json, "refreshSec", &v) && v > 0) nvs_set_i32(h, "refresh", v);
                     nvs_commit(h);
                     nvs_close(h);
                     ESP_LOGI(TAG, "Wi-Fi 已保存");
+                    wifi_apply();
                 }
             }
             break;
