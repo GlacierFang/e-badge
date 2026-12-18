@@ -66,6 +66,7 @@ App 用 HBuilderX 打包 uni-app。
 - [图标清单（你照着做，我不动图）](docs/11-图标清单.md)
 - [模拟屏渲染（用图看构图）](docs/12-模拟屏渲染.md)
 - [烧录与验证（板子到手照这份做）](docs/14-烧录与验证.md)
+- [App 打包说明（HBuilderX 照这份做）](docs/15-App打包说明.md)
 
 ## License
 
