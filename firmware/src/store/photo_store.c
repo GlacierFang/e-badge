@@ -99,7 +99,7 @@ static int name_is_safe(const char *name)
     if (!name || !name[0]) return 0;
     size_t len = strlen(name);
     if (len < 5 || len > 31) return 0;
-    if (strchr(name, '/') || strchr(name, '\')) return 0;
+    if (strchr(name, '/') || strchr(name, '\\')) return 0;
     if (strstr(name, "..")) return 0;
     if (name[0] == '.') return 0;
     for (size_t i = 0; i < len - 4; i++) {
