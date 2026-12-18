@@ -184,6 +184,18 @@ void ble_on_packet(const proto_pkt_t *pkt)
             }
             break;
         }
+        case PKG_DEL_PHOTO: {
+            memcpy(json, pkt->payload, (size_t)len);
+            json[len] = 0;
+            char name[32];
+            if (json_str(json, "name", name, sizeof(name)) >= 0) {
+                if (photo_delete(name) == 0) {
+                    ESP_LOGI(TAG, "已删除图片 %s", name);
+                    ble_send_state();
+                }
+            }
+            break;
+        }
         case PKG_SET_WHEEL: {
             memcpy(json, pkt->payload, (size_t)len);
             json[len] = 0;

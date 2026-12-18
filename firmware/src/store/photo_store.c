@@ -136,6 +136,29 @@ const char *photo_name(int index)
     return s_names[index];
 }
 
+int photo_delete(const char *name)
+{
+    if (!name || !name[0]) return -1;
+    char path[96];
+    snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, name);
+    if (remove(path) != 0) return -1;
+    scan_dir();
+    return 0;
+}
+
+int photo_names_csv(char *out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    int n = 0;
+    for (int i = 0; i < s_count && i < 12; i++) {
+        int len = snprintf(out + n, (size_t)(cap - n), "%s%s", n ? "," : "", s_names[i]);
+        if (len < 0 || n + len >= cap) break;
+        n += len;
+    }
+    return n;
+}
+
 FILE *photo_open(const char *name)
 {
     char path[80];

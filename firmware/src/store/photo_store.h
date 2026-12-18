@@ -26,6 +26,12 @@ void photo_abort(void);
 int  photo_count(void);
 const char *photo_name(int index);
 
+/* 删除某张图（App 端删图） */
+int  photo_delete(const char *name);
+
+/* 把图片名拼成逗号分隔串（最多 12 个），供状态快照上报 */
+int  photo_names_csv(char *out, int cap);
+
 /* 打开某张图（供解码器流式读取） */
 FILE *photo_open(const char *name);
 

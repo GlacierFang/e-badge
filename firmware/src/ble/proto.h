@@ -40,6 +40,7 @@
 #define PKG_SET_LAMP      0x1B
 #define PKG_SET_IDLE      0x1C
 #define PKG_SET_KEY       0x1D
+#define PKG_DEL_PHOTO     0x1E
 
 typedef struct {
     uint8_t  type;
