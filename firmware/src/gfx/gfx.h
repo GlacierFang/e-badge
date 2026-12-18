@@ -62,6 +62,7 @@ void gfx_fill_circle(int cx, int cy, int r, uint16_t color);
 void gfx_ring(int cx, int cy, int r, int thick, uint16_t color);
 void gfx_arc(int cx, int cy, int r, int deg0, int deg1, int thick, uint16_t color);
 void gfx_line(int x0, int y0, int x1, int y1, uint16_t color, int w);
+void gfx_draw_rect_outline(int x, int y, int w, int h, uint16_t color);
 
 void gfx_text_ascii(int x, int y, const char *s, const font_t *font, uint16_t color);
 void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t color);

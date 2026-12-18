@@ -1,5 +1,6 @@
 #include "ble.h"
 #include "cards/cards.h"
+#include "ble/hid.h"
 
 #include "esp_log.h"
 #include "esp_random.h"
@@ -160,6 +161,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 s_conn_handle = event->connect.conn_handle;
                 s_connected = 1;
                 s_authed = 0;
+                hid_on_connect(s_conn_handle);
                 ESP_LOGI(TAG, "已连接");
             } else {
                 s_connected = 0;
@@ -170,6 +172,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             s_connected = 0;
             s_authed = 0;
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+            hid_on_disconnect();
             ESP_LOGI(TAG, "已断开");
             start_adv();
             return 0;
@@ -179,6 +182,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_handle);
                 send_hello();
             }
+            hid_on_subscribe(event->subscribe.attr_handle);
             return 0;
         case BLE_GAP_EVENT_MTU:
             ESP_LOGI(TAG, "MTU = %d", event->mtu.value);
@@ -201,6 +205,12 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
     rc = ble_gatts_add_svcs(GATT_SVCS);
     if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
+    /* HID 服务（遥控器）：Report Map + Report */
+    const struct ble_gatt_svc_def *hid = hid_services();
+    rc = ble_gatts_count_cfg(hid);
+    if (rc != 0) { ESP_LOGE(TAG, "hid count_cfg rc=%d", rc); return; }
+    rc = ble_gatts_add_svcs(hid);
+    if (rc != 0) { ESP_LOGE(TAG, "hid add_svcs rc=%d", rc); return; }
     start_adv();
 }
 

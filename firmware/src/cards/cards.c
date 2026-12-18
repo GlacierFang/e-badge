@@ -4,6 +4,7 @@
 #include "hal/board.h"
 #include "hal/gc9a01.h"
 #include "cal/cal.h"
+#include "ble/hid.h"
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
 
@@ -267,16 +268,39 @@ static void lamp_click(void)
 }
 
 /* ---------------- 7 BLE HID 遥控器 ---------------- */
+/* 遥控器：4 个键位图标，当前选中的高亮描边 */
+static const char *REMOTE_KEYS[4] = { "key_camera", "key_page", "key_vol_up", "key_vol_down" };
+
 static void remote_render(void)
 {
     gfx_draw_res("card_remote", 72, 52, 2);
     int x = 32;
-    const char *keys[] = { "key_camera", "key_page", "key_vol_up", "key_vol_down" };
     for (int i = 0; i < 4; i++) {
-        gfx_draw_res(keys[i], x, 162, 1);
+        gfx_draw_res(REMOTE_KEYS[i], x, 162, 1);
+        if (i == g_state.hid_key) {
+            /* 选中：画一圈高亮框 */
+            gfx_draw_rect_outline(x - 2, 160, 28, 28, gfx_pal_accent());
+        }
         x += 48;
     }
-    gfx_text_cjk_center(196, "已连接", gfx_pal_muted());
+    if (hid_ready()) {
+        gfx_text_cjk_center(196, "已连接", gfx_pal_muted());
+    } else {
+        gfx_text_cjk_center(196, "未配对", gfx_pal_muted());
+    }
+}
+
+/* 单击：把当前选中的键发出去（HID 报告 -> 手机） */
+static void remote_click(void)
+{
+    if (g_state.hid_key < 0 || g_state.hid_key >= HID_KEY_COUNT) g_state.hid_key = 0;
+    hid_send_key((hid_key_t)g_state.hid_key);
+}
+
+/* 双击：切换选中的键 */
+static void remote_dbl(void)
+{
+    g_state.hid_key = (g_state.hid_key + 1) % HID_KEY_COUNT;
 }
 
 /* ---------------- 8 通知 / 歌词 ---------------- */
@@ -371,7 +395,7 @@ const card_t g_cards[CARD_COUNT] = {
     { woodfish_render, NULL,     woodfish_click, NULL },
     { wheel_render, NULL,        wheel_click,  NULL },
     { lamp_render,  NULL,        lamp_click,   NULL },
-    { remote_render,NULL,        NULL,         NULL },
+    { remote_render,NULL,        remote_click, remote_dbl },
     { notify_render,NULL,        NULL,         NULL },
     { timer_render, timer_tick,  timer_click,  NULL },
     { calendar_render, NULL,     NULL,         NULL },

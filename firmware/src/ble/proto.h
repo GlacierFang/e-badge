@@ -38,6 +38,7 @@
 #define PKG_AUTH          0x1A
 #define PKG_SET_LAMP      0x1B
 #define PKG_SET_IDLE      0x1C
+#define PKG_SET_KEY       0x1D
 
 typedef struct {
     uint8_t  type;

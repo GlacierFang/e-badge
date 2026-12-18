@@ -177,6 +177,13 @@ void ble_on_packet(const proto_pkt_t *pkt)
             ble_send(PKG_IMG_PROGRESS, prog, 3);
             break;
         }
+        case PKG_SET_KEY: {
+            if (pkt->len >= 1) {
+                g_state.hid_key = pkt->payload[0] % 5;
+                ESP_LOGI(TAG, "遥控器当前键 = %d", g_state.hid_key);
+            }
+            break;
+        }
         case PKG_SET_WHEEL: {
             memcpy(json, pkt->payload, (size_t)len);
             json[len] = 0;
