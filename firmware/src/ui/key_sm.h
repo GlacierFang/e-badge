@@ -33,6 +33,7 @@ typedef struct {
     int      pending_single; /* 已单击、还在等第二下 */
     int      double_armed;   /* 第二下已按下，等松开确认双击 */
     int      long_fired;     /* 本次按住已经发过长按 */
+    int      pressed;        /* 当前是否处于按住状态（不靠 press_at!=0 判断） */
 } key_sm_t;
 
 void key_sm_init(key_sm_t *sm, int level);

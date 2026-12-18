@@ -13,6 +13,7 @@ void key_sm_init(key_sm_t *sm, int level)
     sm->pending_single = 0;
     sm->double_armed = 0;
     sm->long_fired = 0;
+    sm->pressed = 0;
 }
 
 key_event_t key_sm_feed(key_sm_t *sm, int level, uint32_t now_ms)
@@ -24,6 +25,7 @@ key_event_t key_sm_feed(key_sm_t *sm, int level, uint32_t now_ms)
             /* 按下（消抖后） */
             sm->press_at = now_ms;
             sm->long_fired = 0;
+            sm->pressed = 1;
             /* 双击窗口：第二次按下发生在第一次松开后 KEY_DOUBLE_MS 内
              * （允许 +20ms 消抖容差：按下边沿到提交之间的延迟） */
             if (sm->pending_single &&
@@ -38,6 +40,7 @@ key_event_t key_sm_feed(key_sm_t *sm, int level, uint32_t now_ms)
             int was_long = sm->long_fired;
             sm->double_armed = 0;
             sm->long_fired = 0;
+            sm->pressed = 0;
             if (was_long) return KEY_EV_NONE;      /* 长按已在按住期间发过 */
             if (dur >= KEY_LONG_MS) {
                 /* 稀疏轮询兜底：这次按住 >=600ms 但没赶上按住期间的检查 */
@@ -57,7 +60,7 @@ key_event_t key_sm_feed(key_sm_t *sm, int level, uint32_t now_ms)
     }
 
     /* 3) 长按：按住到 600ms 当场触发，不等松手 */
-    if (sm->stable == 0 && sm->press_at != 0 && !sm->long_fired &&
+    if (sm->stable == 0 && sm->pressed && !sm->long_fired &&
         now_ms - sm->press_at >= KEY_LONG_MS) {
         sm->long_fired = 1;
         sm->pending_single = 0;

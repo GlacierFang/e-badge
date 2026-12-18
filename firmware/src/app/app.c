@@ -191,6 +191,19 @@ void ble_on_packet(const proto_pkt_t *pkt)
             }
             break;
         }
+        case PKG_PHOTO_LIST: {
+            /* payload[0] = 页号（从 0 开始，每页 12 个名字） */
+            int page = (pkt->len >= 1) ? pkt->payload[0] : 0;
+            if (page < 0) page = 0;
+            char names[300];
+            photo_names_page(names, sizeof(names), page * 12, 12);
+            char out[340];
+            snprintf(out, sizeof(out),
+                     "{"total":%d,"page":%d,"names":"%s"}",
+                     photo_count(), page, names);
+            ble_send(PKG_PHOTO_LIST, (const uint8_t *)out, (int)strlen(out));
+            break;
+        }
         case PKG_SET_TIMER: {
             if (pkt->len >= 2) {
                 int sec = (pkt->payload[0] << 8) | pkt->payload[1];

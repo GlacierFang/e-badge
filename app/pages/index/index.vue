@@ -102,6 +102,7 @@ export default {
       if (Date.now() - (this._autoAt || 0) < 15000) return   /* 15 秒内不重复试 */
       this._autoAt = Date.now()
       this.autoBusy = true
+      this._autoFail = 0
       try {
         await connectSaved()
         this.connected = true
@@ -115,7 +116,9 @@ export default {
         }, 800)
       } catch (e) {
         this.autoBusy = false
-        /* 自动重连失败不打扰：保留“连接设备”按钮，用户可手动扫描 */
+        this._autoFail = (this._autoFail || 0) + 1
+        /* 连着失败 3 次就停 10 分钟，别再反复试 */
+        if (this._autoFail >= 3) this._autoAt = Date.now() + 600000
       }
     },
   },

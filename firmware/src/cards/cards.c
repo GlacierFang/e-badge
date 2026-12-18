@@ -310,16 +310,43 @@ static void remote_click(void)
     hid_send_key(HID_KEY_CAMERA);
 }
 
-/* ---------------- 8 通知 / 歌词 ---------------- */
+/* ---------------- 8 通知 / 歌词（横向滚动带） ---------------- */
+#define NOTIFY_BAND_X 14            /* 左边距 */
+#define NOTIFY_BAND_W 212           /* 可视宽度 = 240 - 14*2 */
+#define NOTIFY_SCROLL_MS 60         /* 每 60ms 移动 1px */
+
+static uint32_t s_notify_at = 0;
+static int      s_notify_off = 0;
+
 static void notify_render(void)
 {
     gfx_fill_rect(0, 90, GFX_W, 60, gfx_color(0x18, 0x1D, 0x26));
     if (g_state.text[0]) {
-        gfx_text_cjk(14, 108, g_state.text, gfx_pal_fg());
+        int w = gfx_text_cjk_width(g_state.text);
+        if (w <= NOTIFY_BAND_W) {
+            s_notify_off = 0;
+            gfx_text_cjk(NOTIFY_BAND_X + (NOTIFY_BAND_W - w) / 2, 108, g_state.text, gfx_pal_fg());
+        } else {
+            /* 超出宽度就横向滚动：文字从右往左走，走完停 1.5 秒再从头来 */
+            gfx_text_cjk(NOTIFY_BAND_X - s_notify_off, 108, g_state.text, gfx_pal_fg());
+        }
     } else {
+        s_notify_off = 0;
         gfx_text_cjk(14, 108, "暂无通知", gfx_pal_muted());
     }
     gfx_text_ascii_center(196, "SCROLL BAND", &font_6x12, gfx_pal_muted());
+}
+
+static void notify_tick(uint32_t now)
+{
+    if (!g_state.text[0]) return;
+    int w = gfx_text_cjk_width(g_state.text);
+    if (w <= NOTIFY_BAND_W) return;
+    if (now - s_notify_at < NOTIFY_SCROLL_MS) return;
+    s_notify_at = now;
+    int span = w + 40;          /* 走完 + 40px 停顿 */
+    s_notify_off++;
+    if (s_notify_off > span) s_notify_off = 0;
 }
 
 /* ---------------- 9 倒计时 / 番茄钟 ---------------- */
@@ -426,7 +453,7 @@ const card_t g_cards[CARD_COUNT] = {
     { wheel_render, NULL,        wheel_click,  NULL, NULL },
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
     { remote_render,NULL,        remote_click, NULL, NULL },
-    { notify_render,NULL,        NULL,         NULL, NULL },
+    { notify_render,notify_tick,  NULL,         NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
 };

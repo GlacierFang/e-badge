@@ -1,14 +1,14 @@
 <template>
   <view class="page">
-    <view class="row between card">
+    <view class="card row between">
       <text>图片切换间隔</text>
       <slider :value="interval" :min="5" :max="300" style="flex:1;margin-left:16px" @change="onInterval" />
       <text class="accent">{{ interval }}s</text>
     </view>
 
-    <view class="row between card">
+    <view class="card row between">
       <text>设备上的图片</text>
-      <text class="muted">{{ deviceNames.length }} 张</text>
+      <text class="muted">{{ deviceNames.length }} / {{ total }} 张</text>
     </view>
 
     <view class="grid">
@@ -27,27 +27,33 @@
         <text>上传新图片</text>
         <view class="accent" @click="pick">去相册选一张 ＋</view>
       </view>
-      <text class="muted">照片在手机端裁成圆形，压缩成 240x240 JPG 后直传设备。</text>
+      <text class="muted">照片在手机端裁成圆形，压缩成 240x240 JPG 后直传设备；长按缩略图可删除。</text>
     </view>
   </view>
 </template>
 
 <script>
 import { send, state, onPacket, offPacket } from '../../utils/ble.js'
-import { setGalleryInterval, delPhoto } from '../../utils/protocol.js'
+import { setGalleryInterval, delPhoto, photoList } from '../../utils/protocol.js'
 
 const LOCAL_KEY = 'ebadge_local_photos'
+const PAGE_SIZE = 12
 
 export default {
   data() {
     return {
       interval: 15,
       deviceNames: [],
+      total: 0,
       local: {},        // name -> 本地缩略路径
     }
   },
   created() {
-    this._onPkt = pkt => { if (pkt && pkt.type === 0x09) this.sync() }
+    this._onPkt = pkt => {
+      if (!pkt) return
+      if (pkt.type === 0x09) this.sync()
+      else if (pkt.type === 0x20) this.onListPacket(pkt)
+    }
     onPacket(this._onPkt)
   },
   beforeDestroy() {
@@ -57,16 +63,29 @@ export default {
     this.sync()
   },
   methods: {
-    /* 设备上报的图片名 + 本地缩略，两者对上才显示图 */
+    /* 设备名单分页拉取（每页 12 个）；本地缩略按名字对上 */
     sync() {
-      const st = state.status || {}
-      const names = (st.names || '').split(',').filter(x => x)
-      this.deviceNames = names
       try {
         const raw = uni.getStorageSync(LOCAL_KEY)
         this.local = raw || {}
       } catch (e) {
         this.local = {}
+      }
+      this.deviceNames = []
+      this.total = 0
+      this.fetchPage(0)
+    },
+    fetchPage(page) {
+      send(photoList(page)).catch(() => {})
+    },
+    onListPacket(pkt) {
+      const j = pkt.json
+      if (!j) return
+      const names = (j.names || '').split(',').filter(x => x)
+      this.deviceNames = this.deviceNames.concat(names)
+      this.total = j.total != null ? j.total : this.deviceNames.length
+      if (this.deviceNames.length < this.total) {
+        this.fetchPage(Math.floor(this.deviceNames.length / PAGE_SIZE))
       }
     },
     localThumb(name) {
@@ -102,7 +121,6 @@ export default {
 .cell { width: 33.33%; text-align: center; margin-bottom: 16px; }
 .cell.empty { opacity: 0.7; }
 .thumb { width: 96px; height: 96px; }
-.add { border: 2px dashed #2A2C33; color: #8E919B; font-size: 28px; }
+.add { border: 2px dashed #333B4A; color: #8A94A6; font-size: 28px; }
 .name { font-size: 11px; display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tip { font-size: 12px; margin-top: 8px; }
 </style>

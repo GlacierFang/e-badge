@@ -1,6 +1,6 @@
 # 电子吧唧 E-Badge 分区表（ESP32-C3 SuperMini，4MB Flash）
 #
-# app0/app1 双 OTA（1.625MB 各一），storage 2.6875MB 放用户图片与配置（FATFS）。
+# app0/app1 双 OTA（1.625MB 各一），storage 0xB0000=704KB 放用户图片与配置（FATFS，约 35 张图）。
 # Name,     Type, SubType,  Offset,   Size,     Flags
 nvs,        data, nvs,      0x9000,   0x5000,
 otadata,    data, ota,      0xE000,   0x2000,

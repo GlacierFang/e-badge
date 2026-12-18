@@ -66,30 +66,54 @@ int photo_store_init(void)
     return 0;
 }
 
-/* 把 App 传来的文件名清洗成安全的 8.3 以内名字（只留字母数字 _ - .；必须以 .jpg 结尾） */
+/* 把 App 传来的文件名清洗成 **8.3 安全名**：
+ *   - 主名只留字母数字 _ -，长度 1..8；扩展名固定 .jpg
+ *   - 名字非法/太长时退化成 p_%03d.jpg
+ * 这样即便 FATFS 没开长文件名也能建出文件（双保险）。
+ */
 static void sanitize_name(const char *name, char *out, int cap)
 {
     int n = 0;
     if (name) {
-        for (const char *p = name; *p && n < cap - 1; p++) {
+        for (const char *p = name; *p && n < 8; p++) {
             char c = *p;
             if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.') {
+                (c >= '0' && c <= '9') || c == '_' || c == '-') {
                 out[n++] = c;
+            } else if (c == '.' && n > 0) {
+                break;          /* 主名结束，后面是扩展名 */
             }
         }
     }
     out[n] = 0;
-    int ok = n > 4 && strcmp(out + n - 4, ".jpg") == 0;
-    if (!ok || strstr(out, "..") || out[0] == '.') {
+    if (n == 0) {
         snprintf(out, (size_t)cap, "p_%03d.jpg", s_count);
+        return;
     }
+    snprintf(out + n, (size_t)(cap - n), ".jpg");
+}
+
+/* 删除/打开前的名字校验：只允许 base 名 + .jpg，绝不接受路径分隔符或 .. */
+static int name_is_safe(const char *name)
+{
+    if (!name || !name[0]) return 0;
+    size_t len = strlen(name);
+    if (len < 5 || len > 31) return 0;
+    if (strchr(name, '/') || strchr(name, '\')) return 0;
+    if (strstr(name, "..")) return 0;
+    if (name[0] == '.') return 0;
+    for (size_t i = 0; i < len - 4; i++) {
+        char c = name[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '-')) return 0;
+    }
+    return strcmp(name + len - 4, ".jpg") == 0;
 }
 
 int photo_begin(const char *name, uint32_t size, uint32_t crc32)
 {
     photo_abort();
-    snprintf(s_tmp, sizeof(s_tmp), "%s/.tmp", MOUNT_POINT);
+    snprintf(s_tmp, sizeof(s_tmp), "%s/tmpimg.bin", MOUNT_POINT);
     sanitize_name(name, s_final, sizeof(s_final));
     s_fp = fopen(s_tmp, "wb");
     if (!s_fp) return -1;
@@ -169,7 +193,7 @@ const char *photo_name(int index)
 
 int photo_delete(const char *name)
 {
-    if (!name || !name[0]) return -1;
+    if (!name_is_safe(name)) return -1;
     char path[96];
     snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, name);
     if (remove(path) != 0) return -1;
@@ -177,12 +201,14 @@ int photo_delete(const char *name)
     return 0;
 }
 
-int photo_names_csv(char *out, int cap)
+int photo_names_page(char *out, int cap, int start, int max)
 {
     if (!out || cap <= 0) return 0;
     out[0] = 0;
+    if (start < 0) start = 0;
+    if (max <= 0) max = 20;
     int n = 0;
-    for (int i = 0; i < s_count && i < 12; i++) {
+    for (int i = start; i < s_count && i < start + max; i++) {
         int len = snprintf(out + n, (size_t)(cap - n), "%s%s", n ? "," : "", s_names[i]);
         if (len < 0 || n + len >= cap) break;
         n += len;
@@ -190,8 +216,14 @@ int photo_names_csv(char *out, int cap)
     return n;
 }
 
+int photo_names_csv(char *out, int cap)
+{
+    return photo_names_page(out, cap, 0, 30);
+}
+
 FILE *photo_open(const char *name)
 {
+    if (!name_is_safe(name)) return NULL;
     char path[80];
     snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, name);
     return fopen(path, "rb");

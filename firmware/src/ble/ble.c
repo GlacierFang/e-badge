@@ -145,13 +145,11 @@ int ble_current_card(void)
 
 void ble_send_state(void)
 {
-    char json[320];
-    char names[160];
-    photo_names_csv(names, sizeof(names));
+    char json[200];
     snprintf(json, sizeof(json),
-        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,\"lamp\":%d,\"photos\":%d,\"interval\":%d,\"names\":\"%s\"}",
+        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,\"lamp\":%d,\"photos\":%d,\"interval\":%d}",
         s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
-        g_state.lamp_effect, photo_count(), g_state.gallery_interval, names);
+        g_state.lamp_effect, photo_count(), g_state.gallery_interval);
     ble_send(PKG_STATE, (const uint8_t *)json, (int)strlen(json));
 }
 
@@ -282,10 +280,17 @@ void ble_init(void)
 /* ---------------- 发送 ---------------- */
 static uint16_t s_tx_seq = 0;
 
+/* ATT 单包上限：协商 MTU 512 -> 负载 509 - 协议头 7 = 502 */
+#define BLE_MAX_PAYLOAD 490
+
 int ble_send(uint8_t type, const uint8_t *payload, int len)
 {
     if (!s_connected || !s_notify_handle) return -1;
-    uint8_t buf[PROTO_HDR_LEN + 256];
+    if (len > BLE_MAX_PAYLOAD) {
+        ESP_LOGW(TAG, "负载 %d 超过单包上限 %d，丢弃", len, BLE_MAX_PAYLOAD);
+        return -1;
+    }
+    uint8_t buf[PROTO_HDR_LEN + PROTO_MAX_PAYLOAD];
     int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
     if (n < 0) return -1;
     struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, (uint16_t)n);

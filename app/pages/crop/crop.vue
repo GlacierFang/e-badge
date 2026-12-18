@@ -176,7 +176,9 @@ export default {
             filePath: res.tempFilePath,
             success: file => {
               const bytes = new Uint8Array(file.data)
-              const name = 'p_' + Date.now() + '.jpg'
+              /* 8.3 安全名：主名 8 字符（p + 7 位 base36 时间戳），扩展名 .jpg
+               * 设备端 FATFS 也会做同样清洗，两边名字一致，缩略图才对得上 */
+              const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
               const meta = {
                 name,
                 size: bytes.length,
@@ -216,13 +218,26 @@ export default {
       }
       step()
     },
-    /* 记下本地缩略路径：图库页按名字对上就能显示缩略图 */
+    /* 记下本地缩略：uni 临时文件会被系统清理，复制一份到持久目录再记路径 */
     rememberLocal(name, path) {
+      try {
+        const fs = uni.getFileSystemManager()
+        const base = (uni.env && uni.env.USER_DATA_PATH) ? uni.env.USER_DATA_PATH : ''
+        const dst = base + '/thumb_' + name
+        fs.copyFile({
+          src: path,
+          dest: dst,
+          success: () => this.saveThumb(name, dst),
+          fail: () => this.saveThumb(name, path),
+        })
+      } catch (e) { /* ignore */ }
+    },
+    saveThumb(name, path) {
       try {
         const raw = uni.getStorageSync('ebadge_local_photos') || {}
         raw[name] = path
         uni.setStorageSync('ebadge_local_photos', raw)
-      } catch (e) { /* 存不了也不影响下发 */ }
+      } catch (e) { /* ignore */ }
     },
     fail(msg) {
       this.sending = false

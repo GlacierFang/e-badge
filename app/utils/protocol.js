@@ -17,6 +17,7 @@ export const PKG = {
   NET_STATUS: 0x06,
   WIFI_CRED: 0x07,
   STATE: 0x09,
+  PHOTO_LIST: 0x20,
 
   SET_TIME: 0x10,
   SET_WEATHER: 0x11,
@@ -154,4 +155,10 @@ export function setNotice(text) {
 /* 删除设备上的某张图 */
 export function delPhoto(name) {
   return encode(PKG.DEL_PHOTO, new TextEncoder().encode(JSON.stringify({ name: String(name) })))
+}
+
+
+/* 请求图库名单（分页）：payload[0] = 页号，每页 12 个 */
+export function photoList(page) {
+  return encode(PKG.PHOTO_LIST, new Uint8Array([page & 0xff]))
 }
