@@ -1,36 +1,20 @@
 <template>
   <view class="page">
-    <!-- 循环池勾选 -->
-    <view class="card">
-      <text>循环池（只让常关注的卡进单键循环）</text>
-      <checkbox-group @change="onMask">
-        <view v-for="c in cards" :key="c.id" class="row item">
-          <label class="row">
-            <checkbox :value="c.id" :checked="mask & (1 << c.id)" />
-            <text style="margin-left:8px">{{ c.name }}</text>
-          </label>
-        </view>
-      </checkbox-group>
-    </view>
-
-    <!-- 木鱼 -->
-    <view class="card row between">
-      <text>木鱼功德</text>
-      <text class="accent">{{ realMerit }}</text>
-    </view>
-
     <!-- 遥控器 -->
-    <view class="card">
+    <view id="sec-remote" class="card">
       <text>遥控器当前键</text>
       <view class="row effects">
-        <text v-for="(k, i) in hidKeys" :key="i" class="chip"
-              :class="{ on: hidKey === i }" @click="pickHid(i)">{{ k.name }}</text>
+        <view v-for="(k, i) in hidKeys" :key="i" class="chip kchip"
+              :class="{ on: hidKey === i }" @click="pickHid(i)">
+          <image class="kico" :src="'/static/icons/key/' + k.icon + '.png'" mode="aspectFit" />
+          <text>{{ k.name }}</text>
+        </view>
       </view>
-      <text class="muted">设备的按键会把这个键发给手机（音量/上下曲/相机）。</text>
+      <text class="muted">在设备遥控器卡上单击，会把当前选中的键发给手机（音量/上下曲/相机）。</text>
     </view>
 
     <!-- 倒计时 -->
-    <view class="card">
+    <view id="sec-timer" class="card">
       <text>倒计时时长</text>
       <view class="row effects">
         <text v-for="m in timerPresets" :key="m.v" class="chip"
@@ -40,14 +24,14 @@
     </view>
 
     <!-- 通知文本 -->
-    <view class="card">
+    <view id="sec-notify" class="card">
       <text>发一条通知（显示在通知卡）</text>
       <input v-model="notice" class="inp" placeholder="例如：今天也要好好吃饭" />
       <view class="btn" @click="sendNotice">发送</view>
     </view>
 
     <!-- 转盘选项 -->
-    <view class="card">
+    <view id="sec-wheel" class="card">
       <view class="row between">
         <text>转盘选项</text>
         <text class="accent" @click="addWheel">＋ 添加</text>
@@ -56,10 +40,11 @@
         <input :value="w" @blur="editWheel(i, $event.detail.value)" class="inp" />
         <text class="muted" @click="wheel.splice(i, 1)">删除</text>
       </view>
+      <text class="muted">改完自动下发；最多 8 项。</text>
     </view>
 
     <!-- 氛围灯 -->
-    <view class="card">
+    <view id="sec-lamp" class="card">
       <text>氛围灯 / 应援灯</text>
       <view class="row effects">
         <text v-for="(e, i) in effects" :key="i" class="chip"
@@ -74,19 +59,24 @@
                 @change="onBrightness" />
         <text class="accent">{{ brightness }}</text>
       </view>
+      <text class="muted">在设备氛围灯卡上单击切换效果。</text>
+    </view>
+
+    <!-- 木鱼（只读展示） -->
+    <view class="card row between">
+      <text>木鱼功德</text>
+      <text class="accent">{{ realMerit }}</text>
     </view>
   </view>
 </template>
 
 <script>
-import { setCardsMask, setWheel, setLamp, setKey, setNotice, setTimer } from '../../utils/protocol.js'
+import { setWheel, setLamp, setKey, setNotice, setTimer } from '../../utils/protocol.js'
 import { send, state } from '../../utils/ble.js'
 
 export default {
   data() {
     return {
-      mask: 0b000011111,
-      merit: 0,
       notice: '',
       effect: 1,
       hidKey: 0,
@@ -94,8 +84,11 @@ export default {
       color: '#FFC24B',
       brightness: 80,
       hidKeys: [
-        { name: '音量+', v: 0 }, { name: '音量-', v: 1 },
-        { name: '下一曲', v: 2 }, { name: '上一曲', v: 3 }, { name: '相机', v: 4 },
+        { name: '音量+', icon: 'key_vol_up' },
+        { name: '音量-', icon: 'key_vol_down' },
+        { name: '下一曲', icon: 'key_page' },
+        { name: '上一曲', icon: 'key_page' },
+        { name: '相机', icon: 'key_camera' },
       ],
       timerPresets: [
         { name: '25分钟', v: 25 }, { name: '45分钟', v: 45 },
@@ -107,26 +100,21 @@ export default {
       ],
       colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF', '#FF6B6B'],
       wheel: ['今天吃火锅', '加个鸡腿', '再来一次'],
-      cards: [
-        { id: 0, name: '图库' }, { id: 1, name: '时钟' }, { id: 2, name: '天气' },
-        { id: 3, name: '二维码' }, { id: 4, name: '木鱼' }, { id: 5, name: '转盘' },
-        { id: 6, name: '氛围灯' }, { id: 7, name: '遥控器' }, { id: 8, name: '通知' },
-        { id: 9, name: '倒计时' }, { id: 10, name: '日历' },
-      ],
     }
   },
   computed: {
     realMerit() {
-      return state.status && state.status.merit != null ? state.status.merit : this.merit
+      return state.status && state.status.merit != null ? state.status.merit : 0
     },
   },
+  onLoad(options) {
+    if (options && options.card) {
+      setTimeout(() => {
+        uni.pageScrollTo({ selector: '#sec-' + options.card, duration: 200, fail: () => {} })
+      }, 300)
+    }
+  },
   methods: {
-    onMask(e) {
-      let m = 0
-      e.detail.value.forEach(v => { m |= 1 << v })
-      this.mask = m
-      send(setCardsMask(m, 15)).catch(() => {})
-    },
     pickHid(i) {
       this.hidKey = i
       send(setKey(i)).catch(() => {})
@@ -143,7 +131,8 @@ export default {
       }).catch(e => uni.showToast({ title: e.message, icon: 'none' }))
     },
     addWheel() {
-      if (this.wheel.length < 16) this.wheel.push('新选项')
+      if (this.wheel.length < 8) this.wheel.push('新选项')
+      else return uni.showToast({ title: '最多 8 项', icon: 'none' })
       send(setWheel(this.wheel)).catch(() => {})
     },
     editWheel(i, v) {
@@ -181,6 +170,8 @@ export default {
   background: #232936; color: #8A94A6; font-size: 13px;
 }
 .chip.on { background: #FFC24B; color: #1A1206; }
+.kchip { display: flex; align-items: center; }
+.kico { width: 18px; height: 18px; margin-right: 4px; }
 .swatches { margin-top: 12px; }
 .sw { width: 36px; height: 36px; border-radius: 18px; margin-right: 12px; }
 </style>

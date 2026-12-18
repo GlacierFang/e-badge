@@ -53,13 +53,9 @@ void cards_tick(uint32_t now_ms);
 void cards_render(int card_id);
 
 /* 菜单（覆盖层）：当前选中项由 ui 层维护 */
-#define CARD_MAX 16
-/* 启用掩码 -> 卡片 id 列表（App 的循环池）；返回数量 */
-int  cards_enabled(int *ids, int max);
 /* 让图库缓存失效（覆盖层画过 / 调亮暗变化后调用） */
 void cards_invalidate(void);
-/* ids: 启用卡片的 id 列表（来自 cards_enabled）；sel 是 ids 里的下标 */
-void menu_render(const int *ids, int count, int sel);
+void menu_render(int sel, int count);
 void menu_open(void);
 void menu_close(void);
 int  menu_is_open(void);

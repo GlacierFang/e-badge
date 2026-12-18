@@ -11,34 +11,23 @@
         <view class="row muted">
           <text v-if="battery >= 0">电量 {{ battery }}%</text>
           <text v-if="freeKb">剩余 {{ freeKb }}KB</text>
+          <text class="help" @click="openHelp">使用说明</text>
         </view>
+      </view>
+      <view v-if="connected" class="row cur">
+        <text class="muted">设备当前卡片：</text>
+        <text class="accent">{{ currentCard.name }}</text>
       </view>
     </view>
 
-    <!-- 九宫格：远程直达 -->
+    <!-- 九宫格：卡片配置入口（切卡在设备按键上操作） -->
     <view class="grid">
-      <view v-for="c in cards" :key="c.id" class="cell" @click="goto(c.id)" @longpress="config(c.id)">
-        <view class="circle thumb" :style="{ background: c.color }">
-          <text class="glyph">{{ c.icon }}</text>
-        </view>
+      <view v-for="c in cards" :key="c.id" class="cell" @click="openCard(c.id)">
+        <image class="thumb" :src="'/static/icons/card/' + c.icon + '.png'" mode="aspectFit" />
         <text class="name muted">{{ c.name }}</text>
       </view>
     </view>
-
-    <!-- 当前卡片快捷条 -->
-    <view class="card bottom">
-      <view class="row between">
-        <view class="row">
-          <view class="circle mini" :style="{ background: currentCard.color }"></view>
-          <text>{{ currentCard.name }}</text>
-        </view>
-        <view class="row">
-          <text class="muted" @click="act('next')">切图</text>
-          <text class="muted" @click="act('sub')">切子项</text>
-          <text class="muted" @click="act('exit')">退出</text>
-        </view>
-      </view>
-    </view>
+    <text class="hint muted">点击卡片进入配置；切卡、翻页等操作都在设备按键上完成。</text>
 
     <!-- 未连接：连接按钮 -->
     <view v-if="!connected" class="card connect" @click="doConnect">
@@ -58,8 +47,11 @@
 
 <script>
 import { scan, connect, state, send } from '../../utils/ble.js'
-import { setCard, auth } from '../../utils/protocol.js'
+import { auth } from '../../utils/protocol.js'
 import { startPush } from '../../utils/push.js'
+
+/* 有配置项的卡 -> 卡片页里的分区锚点 */
+const CFG_ANCHOR = { 5: 'wheel', 6: 'lamp', 7: 'remote', 8: 'notify', 9: 'timer' }
 
 export default {
   data() {
@@ -71,17 +63,17 @@ export default {
       freeKb: 0,
       pin: '',
       allCards: [
-        { id: 0, name: '图库', icon: '🖼', color: '#2C3444' },
-        { id: 1, name: '时钟', icon: '🕐', color: '#243044' },
-        { id: 2, name: '天气', icon: '⛅', color: '#25384A' },
-        { id: 3, name: '二维码', icon: '▦', color: '#22323A' },
-        { id: 4, name: '木鱼', icon: '🪘', color: '#3A2A22' },
-        { id: 5, name: '转盘', icon: '🎯', color: '#3A2C22' },
-        { id: 6, name: '氛围灯', icon: '💡', color: '#3A3322' },
-        { id: 7, name: '遥控器', icon: '🎛', color: '#2A2A3A' },
-        { id: 8, name: '通知', icon: '💬', color: '#2A3A30' },
-        { id: 9, name: '倒计时', icon: '⏱', color: '#3A3322' },
-        { id: 10, name: '日历', icon: '📅', color: '#2A3A3A' },
+        { id: 0, name: '图库', icon: 'card_gallery' },
+        { id: 1, name: '时钟', icon: 'card_clock' },
+        { id: 2, name: '天气', icon: 'card_weather' },
+        { id: 3, name: '二维码', icon: 'card_qr' },
+        { id: 4, name: '木鱼', icon: 'card_woodfish' },
+        { id: 5, name: '转盘', icon: 'card_wheel' },
+        { id: 6, name: '氛围灯', icon: 'card_lamp' },
+        { id: 7, name: '遥控器', icon: 'card_remote' },
+        { id: 8, name: '通知', icon: 'card_notify' },
+        { id: 9, name: '倒计时', icon: 'card_timer' },
+        { id: 10, name: '日历', icon: 'card_calendar' },
       ],
     }
   },
@@ -92,10 +84,21 @@ export default {
       return this.allCards.filter(c => mask & (1 << c.id))
     },
     currentCard() {
-      return this.allCards[state.currentCard] || this.allCards[0]
+      const id = (state.status && state.status.card != null) ? state.status.card : state.currentCard
+      return this.allCards[id] || this.allCards[0]
     },
   },
+  onShow() {
+    this.connected = state.connected
+    this.authed = state.authed
+    this.deviceName = state.deviceName
+    this.battery = state.battery
+    this.freeKb = state.freeKb
+  },
   methods: {
+    openHelp() {
+      uni.navigateTo({ url: '/pages/help/help' })
+    },
     async doConnect() {
       uni.showLoading({ title: '扫描中' })
       try {
@@ -123,34 +126,37 @@ export default {
         if (this.authed) startPush()   /* 配对成功：推时间+天气，之后每 15 分钟一次 */
       }, 800)
     },
-    goto(id) {
+    openCard(id) {
       if (!this.connected) return this.doConnect()
       if (!state.authed) return uni.showToast({ title: '先完成配对', icon: 'none' })
-      send(setCard(id)).catch(() => {})
-    },
-    config(id) {
-      uni.navigateTo({ url: '/pages/cards/cards?card=' + id })
-    },
-    act(kind) {
-      uni.showToast({ title: kind, icon: 'none' })
+      if (id === 0) {
+        uni.switchTab({ url: '/pages/photos/photos' })
+        return
+      }
+      const anchor = CFG_ANCHOR[id]
+      if (anchor) {
+        uni.navigateTo({ url: '/pages/cards/cards?card=' + anchor })
+      } else {
+        uni.showToast({ title: '此卡无配置项，在设备上按键操作', icon: 'none' })
+      }
     },
   },
 }
 </script>
 
 <style scoped>
-.page { padding: 16px; padding-bottom: 90px; }
+.page { padding: 16px; padding-bottom: 30px; }
 .status { margin-bottom: 16px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: #555; margin-right: 8px; }
 .dot.on { background: #4ADE80; }
 .warn { color: #FFC24B; margin-left: 6px; font-size: 12px; }
+.help { margin-left: 14px; color: #FFC24B; font-size: 13px; }
+.cur { margin-top: 10px; font-size: 13px; }
 .grid { display: flex; flex-wrap: wrap; }
 .cell { width: 33.33%; text-align: center; margin-bottom: 18px; }
-.thumb { width: 72px; height: 72px; margin: 0 auto 6px; }
-.glyph { font-size: 30px; }
+.thumb { width: 48px; height: 48px; margin: 0 auto 6px; display: block; }
 .name { font-size: 12px; }
-.bottom { position: fixed; left: 16px; right: 16px; bottom: 16px; }
-.mini { width: 24px; height: 24px; margin-right: 10px; }
+.hint { display: block; font-size: 11px; text-align: center; margin-top: 4px; }
 .connect { text-align: center; margin-top: 24px; padding: 28px; }
 .pair { text-align: center; margin-top: 16px; padding: 20px; }
 .big { display: block; font-size: 18px; margin-bottom: 6px; }

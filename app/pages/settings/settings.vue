@@ -1,5 +1,10 @@
 <template>
   <view class="page">
+    <view class="card row between" @click="openHelp">
+      <text>使用说明</text>
+      <text class="accent">查看 ›</text>
+    </view>
+
     <view class="card">
       <view class="row between">
         <text>设备名</text>
@@ -46,8 +51,19 @@
 
     <view class="card">
       <text>Wi-Fi 配网（手机不在时由设备自己取天气与对时）</text>
-      <input v-model="ssid" placeholder="SSID" class="inp" />
+      <view class="row wbuttons">
+        <view class="chip" @click="scanWifi">扫描附近 Wi-Fi</view>
+        <view class="chip" @click="useCurrentWifi">用手机当前网络</view>
+      </view>
+      <view v-if="wifiList.length" class="wlist">
+        <view v-for="(w, i) in wifiList" :key="i" class="row between item" @click="pickWifi(w)">
+          <text>{{ w.SSID }}</text>
+          <text class="muted">{{ w.signalStrength }} dBm</text>
+        </view>
+      </view>
+      <input v-model="ssid" placeholder="SSID（扫不到时手动填）" class="inp" />
       <input v-model="pwd" placeholder="密码" password class="inp" />
+      <text class="muted">ESP32-C3 只支持 2.4GHz 网络；扫描需要系统定位权限，软件开启时可能要求先打开系统定位。</text>
       <view class="btn" @click="saveWifi">保存并下发</view>
     </view>
 
@@ -81,6 +97,7 @@ export default {
       city: { name: '', lat: 0, lon: 0 },
       cityQuery: '',
       cityResults: [],
+      wifiList: [],
       idles: [
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
         { name: '3分', v: 180 }, { name: '永不', v: 0 },
@@ -95,7 +112,13 @@ export default {
     const c = getCity()
     if (c) this.city = c
   },
+  onUnload() {
+    if (typeof uni.offGetWifiList === 'function') uni.offGetWifiList()
+  },
   methods: {
+    openHelp() {
+      uni.navigateTo({ url: '/pages/help/help' })
+    },
     doSearch() {
       const q = (this.cityQuery || '').trim()
       if (!q) return uni.showToast({ title: '输入城市名', icon: 'none' })
@@ -119,7 +142,51 @@ export default {
       this.idle = v
       send(setIdle(v)).catch(() => {})
     },
+
+    /* ---- Wi-Fi：拉手机扫到的列表，点选 + 输密码 ---- */
+    scanWifi() {
+      this.wifiList = []
+      uni.startWifi({
+        success: () => {
+          uni.onGetWifiList(list => {
+            const arr = ((list && list.wifiList) || [])
+              .filter(w => w.SSID)
+              .map(w => ({ SSID: w.SSID, signalStrength: w.signalStrength || 0 }))
+            const seen = {}
+            const uniq = []
+            arr.forEach(w => { if (!seen[w.SSID]) { seen[w.SSID] = 1; uniq.push(w) } })
+            uniq.sort((a, b) => b.signalStrength - a.signalStrength)
+            this.wifiList = uniq
+          })
+          uni.getWifiList({ fail: () => uni.showToast({ title: '扫描失败，可手动填写', icon: 'none' }) })
+          setTimeout(() => {
+            if (!this.wifiList.length) {
+              uni.showToast({ title: '没扫到 Wi-Fi：检查系统定位开关/权限', icon: 'none' })
+            }
+          }, 4000)
+        },
+        fail: () => uni.showToast({ title: 'Wi-Fi 不可用，可手动填写', icon: 'none' }),
+      })
+    },
+    useCurrentWifi() {
+      uni.getConnectedWifi({
+        success: res => {
+          const s = res.wifi && res.wifi.SSID
+          if (s) {
+            this.ssid = s
+            uni.showToast({ title: '已填入当前网络，请输入密码', icon: 'none' })
+          }
+        },
+        fail: () => uni.showToast({ title: '读不到当前网络', icon: 'none' }),
+      })
+    },
+    pickWifi(w) {
+      this.ssid = w.SSID
+      this.pwd = ''
+    },
+
     saveWifi() {
+      if (!this.ssid) return uni.showToast({ title: '先选或填一个 Wi-Fi', icon: 'none' })
       /* 坐标按 ×10000 定点传（与固件 wifi.c 一致）；设备自己取天气时用 App 选的城市 */
       const lat = Math.round((this.city.lat || 39.9042) * 10000)
       const lon = Math.round((this.city.lon || 116.4074) * 10000)
@@ -141,6 +208,10 @@ export default {
   background: #232936; color: #8A94A6; font-size: 12px;
 }
 .chip.on { background: #FFC24B; color: #1A1206; }
+.wbuttons { margin-top: 12px; }
+.wbuttons .chip:first-child { margin-left: 0; }
+.wlist { margin: 10px 0; max-height: 220px; overflow-y: auto; }
+.wlist .item { padding: 8px 0; border-bottom: 1px solid #232936; }
 .citylist { margin: 8px 0; }
 .citylist .item { padding: 8px 0; border-bottom: 1px solid #232936; }
 </style>

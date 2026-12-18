@@ -34,7 +34,7 @@
 
 <script>
 import { send, state, onPacket, offPacket } from '../../utils/ble.js'
-import { setCardsMask, delPhoto } from '../../utils/protocol.js'
+import { setGalleryInterval, delPhoto } from '../../utils/protocol.js'
 
 const LOCAL_KEY = 'ebadge_local_photos'
 
@@ -42,7 +42,6 @@ export default {
   data() {
     return {
       interval: 15,
-      mask: 0b000011111,
       deviceNames: [],
       local: {},        // name -> 本地缩略路径
     }
@@ -78,7 +77,7 @@ export default {
     },
     onInterval(e) {
       this.interval = e.detail.value
-      send(setCardsMask(this.mask, this.interval)).catch(() => {})
+      send(setGalleryInterval(this.interval)).catch(() => {})
     },
     remove(name, i) {
       uni.showModal({

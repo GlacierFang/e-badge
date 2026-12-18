@@ -7,7 +7,6 @@
 #include "ble/hid.h"
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
-#include "app/app.h"
 
 #include <esp_timer.h>
 #include <math.h>
@@ -324,12 +323,6 @@ static void remote_click(void)
     hid_send_key((hid_key_t)g_state.hid_key);
 }
 
-/* 双击：切换选中的键 */
-static void remote_dbl(void)
-{
-    g_state.hid_key = (g_state.hid_key + 1) % HID_KEY_COUNT;
-}
-
 /* ---------------- 8 通知 / 歌词 ---------------- */
 static void notify_render(void)
 {
@@ -428,7 +421,7 @@ const card_t g_cards[CARD_COUNT] = {
     { woodfish_render, NULL,     woodfish_click, NULL },
     { wheel_render, NULL,        wheel_click,  NULL },
     { lamp_render,  NULL,        lamp_click,   NULL },
-    { remote_render,NULL,        remote_click, remote_dbl },
+    { remote_render,NULL,        remote_click, NULL },
     { notify_render,NULL,        NULL,         NULL },
     { timer_render, timer_tick,  timer_click,  NULL },
     { calendar_render, NULL,     NULL,         NULL },
@@ -445,7 +438,7 @@ void menu_open(void) { s_menu_open = 1; }
 void menu_close(void) { s_menu_open = 0; }
 int menu_is_open(void) { return s_menu_open; }
 
-void menu_render(const int *ids, int count, int sel)
+void menu_render(int sel, int count)
 {
     if (!s_menu_open) return;
     /* 底板 */
@@ -462,11 +455,9 @@ void menu_render(const int *ids, int count, int sel)
         "card_wheel", "card_lamp", "card_remote", "card_notify", "card_timer", "card_calendar",
     };
     for (int k = 0; k < 3; k++) {
-        int pos = idx[k];
-        if (pos < 0) pos += count;
-        if (pos >= count) pos -= count;
-        if (pos < 0 || pos >= count) continue;
-        int id = ids[pos];
+        int id = idx[k];
+        if (id < 0) id += count;
+        if (id >= count) id -= count;
         if (id < 0 || id >= CARD_COUNT) continue;
         gfx_draw_res(icons[id], xs[k], 74, 1);
         int w = gfx_text_cjk_width(menu_labels[id]);
@@ -524,20 +515,6 @@ void cards_tick(uint32_t now_ms)
 void cards_invalidate(void)
 {
     s_gallery_drawn = -1;
-}
-
-/* 启用掩码 -> 卡片 id 列表（App 的「循环池」）；全关时回退为全部 */
-int cards_enabled(int *ids, int max)
-{
-    int mask = app_enabled_mask();
-    int n = 0;
-    for (int i = 0; i < CARD_COUNT && n < max; i++) {
-        if (mask & (1 << i)) ids[n++] = i;
-    }
-    if (n == 0) {
-        for (int i = 0; i < CARD_COUNT && n < max; i++) ids[n++] = i;
-    }
-    return n;
 }
 
 void cards_render(int card_id)

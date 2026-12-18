@@ -18,12 +18,10 @@
 static const char *TAG = "app";
 
 static int s_idle_sec = 60;
-static uint16_t s_enabled_mask = 0x7FF;
 
 void app_init(void)
 {
     s_idle_sec = 60;
-    s_enabled_mask = 0x7FF;
 }
 
 /* main.c 提供：切卡 */
@@ -38,16 +36,6 @@ void app_set_idle(int sec)
 {
     s_idle_sec = sec;
     ESP_LOGI(TAG, "空闲降亮 = %d 秒", sec);
-}
-
-void app_set_enabled_mask(uint16_t mask)
-{
-    s_enabled_mask = mask;
-}
-
-int app_enabled_mask(void)
-{
-    return s_enabled_mask;
 }
 
 int app_idle_sec(void)
@@ -128,12 +116,11 @@ void ble_on_packet(const proto_pkt_t *pkt)
             break;
         }
         case PKG_SET_CARDS_MASK: {
+            /* 卡片掩码已废弃（11 张卡永远全部在循环里）；这条包现在只带图库切换间隔（payload[2..3]） */
             if (pkt->len >= 4) {
-                uint16_t mask = (uint16_t)(pkt->payload[0] | (pkt->payload[1] << 8));
                 uint16_t iv = (uint16_t)(pkt->payload[2] | (pkt->payload[3] << 8));
-                app_set_enabled_mask(mask);
-                g_state.gallery_interval = iv;
-                ESP_LOGI(TAG, "启用卡位图=%04X 图库间隔=%us", mask, iv);
+                if (iv > 0) g_state.gallery_interval = iv;
+                ESP_LOGI(TAG, "图库间隔=%us", iv);
             }
             break;
         }

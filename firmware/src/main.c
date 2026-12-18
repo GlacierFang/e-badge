@@ -31,27 +31,16 @@
 static const char *TAG = "ebadge";
 
 static int s_card = 0;             /* 当前卡 */
-static int s_menu_sel = 0;          /* 菜单选中项（s_ids 里的下标） */
-static int s_ids[CARD_MAX];        /* 启用卡片 id 列表（App 的循环池） */
-static int s_idn = 0;
+static int s_menu_sel = 0;          /* 菜单选中项 */
 static int s_screen_off = 0;        /* 熄屏 */
 static int s_overlay_last = 0;
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
 
-static int card_pos(int card)
-{
-    for (int i = 0; i < s_idn; i++) {
-        if (s_ids[i] == card) return i;
-    }
-    return 0;
-}
-
 static void enter_menu(void)
 {
     menu_open();
-    s_idn = cards_enabled(s_ids, CARD_MAX);
-    s_menu_sel = card_pos(s_card);
+    s_menu_sel = s_card;
 }
 
 static void exit_menu(int to_card)
@@ -94,8 +83,6 @@ void app_main(void)
     wifi_init();
     photo_store_init();
 
-    s_idn = cards_enabled(s_ids, CARD_MAX);
-
     s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
 
     while (true) {
@@ -116,12 +103,10 @@ void app_main(void)
             uint8_t e = (ev == EV_CLICK) ? 1 : (ev == EV_DOUBLE ? 2 : 3);
             ble_send(PKG_BUTTON, &e, 1);
 
-            if (s_idn <= 0) s_idn = cards_enabled(s_ids, CARD_MAX);
-
             switch (ev) {
                 case EV_LONG:
                     if (menu_is_open()) {
-                        exit_menu(s_ids[s_menu_sel]);   /* 菜单里长按 = 确认进入 */
+                        exit_menu(s_menu_sel);   /* 菜单里长按 = 确认进入 */
                     } else {
                         lcd_sleep();
                         s_screen_off = 1;
@@ -129,7 +114,7 @@ void app_main(void)
                     break;
                 case EV_CLICK:
                     if (menu_is_open()) {
-                        s_menu_sel = (s_menu_sel + 1) % s_idn;
+                        s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
                     } else if (g_cards[s_card].click) {
                         g_cards[s_card].click();
                     } else {
@@ -138,7 +123,7 @@ void app_main(void)
                     break;
                 case EV_DOUBLE:
                     if (menu_is_open()) {
-                        s_menu_sel = (s_menu_sel + s_idn - 1) % s_idn;
+                        s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
                     } else if (g_cards[s_card].dbl) {
                         g_cards[s_card].dbl();
                     } else {
@@ -179,7 +164,7 @@ void app_main(void)
                     s_overlay_last = overlay;
                 }
                 cards_render(s_card);
-                if (menu_is_open()) menu_render(s_ids, s_idn, s_menu_sel);
+                if (menu_is_open()) menu_render(s_menu_sel, CARD_COUNT);
                 if (ble_connected() && !ble_authed()) draw_pairing();
                 gfx_flush();
             }

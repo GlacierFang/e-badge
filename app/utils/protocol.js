@@ -108,14 +108,11 @@ export function setText(obj) {
   return encode(PKG.SET_TEXT, new TextEncoder().encode(JSON.stringify(obj)))
 }
 
-export function setCard(id) {
-  return encode(PKG.SET_CARD, new Uint8Array([id]))
-}
-
-export function setCardsMask(mask, intervalSec) {
+/* 图库切换间隔（秒）。卡片掩码已废弃：payload[0..1] 固定占位，固件只读 [2..3] */
+export function setGalleryInterval(intervalSec) {
   const p = new Uint8Array(4)
-  p[0] = mask & 0xff
-  p[1] = (mask >> 8) & 0xff
+  p[0] = 0xFF
+  p[1] = 0x07
   p.set(u16(intervalSec), 2)
   return encode(PKG.SET_CARDS_MASK, p)
 }

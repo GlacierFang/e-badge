@@ -1,9 +1,24 @@
 <template>
   <view class="page">
-    <!-- 圆形遮罩实时预览 -->
+    <!-- 240x240 画布 + 完全重合的圆环（就是设备圆屏的可视范围） -->
     <view class="stage">
-      <canvas canvas-id="c" id="c" class="cv"></canvas>
-      <view class="mask"></view>
+      <view class="frame"
+            @touchstart="onStart"
+            @touchmove="onMove"
+            @touchend="onEnd"
+            @touchcancel="onEnd">
+        <canvas canvas-id="c" id="c" class="cv"></canvas>
+        <view class="ring"></view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="row between">
+        <text class="muted">缩放</text>
+        <slider class="sl" :value="zoomPct" :min="100" :max="400" @changing="onSlider" @change="onSlider" />
+        <text class="accent zh">{{ zoomPct }}%</text>
+      </view>
+      <text class="muted">单指拖动、双指捏合；黄圈就是设备圆屏看到的范围。</text>
     </view>
 
     <view class="card row between">
@@ -31,11 +46,23 @@ import { send, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
 
-
+const W = 240
 
 export default {
   data() {
-    return { src: '', size: 0, sending: false, progress: 0, msg: '' }
+    return {
+      src: '',
+      imgW: 0,
+      imgH: 0,
+      zoom: 1,
+      zoomPct: 100,
+      panX: 0,
+      panY: 0,
+      size: 0,
+      sending: false,
+      progress: 0,
+      msg: '',
+    }
   },
   onLoad() {
     this.pick()
@@ -49,6 +76,12 @@ export default {
           uni.getImageInfo({
             src: this.src,
             success: info => {
+              this.imgW = info.width
+              this.imgH = info.height
+              this.zoom = 1
+              this.zoomPct = 100
+              this.panX = 0
+              this.panY = 0
               this.size = Math.max(6, Math.round((info.width * info.height) / 9000))
               this.draw()
             },
@@ -56,27 +89,75 @@ export default {
         },
       })
     },
-    /* 把原图居中裁成圆形 240x240 画到 canvas */
+
+    /* 当前缩放/平移下，画布坐标里的图片尺寸 */
+    drawSize() {
+      const base = W / Math.min(this.imgW, this.imgH)
+      return { dw: this.imgW * base * this.zoom, dh: this.imgH * base * this.zoom }
+    },
+    clampPan() {
+      if (!this.imgW) return
+      const { dw, dh } = this.drawSize()
+      const mx = Math.max(0, (dw - W) / 2)
+      const my = Math.max(0, (dh - W) / 2)
+      this.panX = Math.max(-mx, Math.min(mx, this.panX))
+      this.panY = Math.max(-my, Math.min(my, this.panY))
+    },
     draw() {
       const ctx = uni.createCanvasContext('c', this)
-      const W = 240
       ctx.clearRect(0, 0, W, W)
-      uni.getImageInfo({
-        src: this.src,
-        success: info => {
-          const side = Math.min(info.width, info.height)
-          const sx = (info.width - side) / 2
-          const sy = (info.height - side) / 2
-          ctx.save()
-          ctx.beginPath()
-          ctx.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2)
-          ctx.clip()
-          ctx.drawImage(this.src, sx, sy, side, side, 0, 0, W, W)
-          ctx.restore()
-          ctx.draw(false)
-        },
-      })
+      if (!this.src || !this.imgW) { ctx.draw(); return }
+      this.clampPan()
+      const { dw, dh } = this.drawSize()
+      const dx = W / 2 - dw / 2 + this.panX
+      const dy = W / 2 - dh / 2 + this.panY
+      ctx.drawImage(this.src, dx, dy, dw, dh)
+      ctx.draw()
     },
+
+    /* ---- 手势：单指拖动 / 双指捏合 ---- */
+    onStart(e) {
+      const ts = e.touches || []
+      if (ts.length >= 2) {
+        this._startDist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
+        this._startZoom = this.zoom
+        this._startPanX = this.panX
+        this._startPanY = this.panY
+      } else if (ts.length === 1) {
+        this._startDist = 0
+        this._sx = ts[0].clientX
+        this._sy = ts[0].clientY
+        this._startPanX = this.panX
+        this._startPanY = this.panY
+      }
+    },
+    onMove(e) {
+      const ts = e.touches || []
+      if (ts.length >= 2) {
+        const d = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
+        if (!this._startDist) {
+          this._startDist = d
+          this._startZoom = this.zoom
+          return
+        }
+        this.zoom = Math.min(4, Math.max(1, this._startZoom * d / this._startDist))
+        this.zoomPct = Math.round(this.zoom * 100)
+        this.draw()
+      } else if (ts.length === 1 && !this._startDist) {
+        this.panX = this._startPanX + (ts[0].clientX - this._sx)
+        this.panY = this._startPanY + (ts[0].clientY - this._sy)
+        this.draw()
+      }
+    },
+    onEnd() {
+      this._startDist = 0
+    },
+    onSlider(e) {
+      this.zoomPct = e.detail.value
+      this.zoom = Math.max(1, this.zoomPct / 100)
+      this.draw()
+    },
+
     /* 导出 + 分包下发 */
     send() {
       if (!this.src) return (this.msg = '先选一张图')
@@ -89,7 +170,7 @@ export default {
         destWidth: 240,
         destHeight: 240,
         fileType: 'jpg',
-        quality: 0.8,
+        quality: 0.85,
         success: res => {
           uni.getFileSystemManager().readFile({
             filePath: res.tempFilePath,
@@ -145,7 +226,7 @@ export default {
     },
     fail(msg) {
       this.sending = false
-      this.msg = '失败：' + msg
+      this.msg = msg
     },
   },
 }
@@ -153,14 +234,18 @@ export default {
 
 <style scoped>
 .page { padding: 16px; }
-.stage { display: flex; justify-content: center; margin: 16px 0; position: relative; }
-.cv { width: 240px; height: 240px; }
-.mask {
-  position: absolute; left: 50%; top: 16px; margin-left: -120px;
-  width: 240px; height: 240px; border-radius: 50%;
-  border: 2px solid #FFC24B; pointer-events: none;
+.stage { display: flex; justify-content: center; margin: 12px 0; }
+.frame { position: relative; width: 240px; height: 240px; }
+.cv { display: block; width: 240px; height: 240px; }
+.ring {
+  position: absolute; left: 0; top: 0; width: 240px; height: 240px;
+  border-radius: 50%; border: 2px solid #FFC24B; box-sizing: border-box;
+  pointer-events: none;
 }
-.btns { margin-top: 16px; }
+.card { margin-bottom: 12px; }
+.sl { flex: 1; margin: 0 12px; }
+.zh { width: 48px; text-align: right; }
+.btns { margin-top: 4px; }
 .flex { flex: 1; text-align: center; margin: 0 4px; }
 .warn { color: #FF6B6B; }
 </style>

@@ -4,7 +4,8 @@
     { "path": "pages/photos/photos", "style": { "navigationBarTitleText": "图片" } },
     { "path": "pages/crop/crop", "style": { "navigationBarTitleText": "裁剪" } },
     { "path": "pages/cards/cards", "style": { "navigationBarTitleText": "卡片" } },
-    { "path": "pages/settings/settings", "style": { "navigationBarTitleText": "设置" } }
+    { "path": "pages/settings/settings", "style": { "navigationBarTitleText": "设置" } },
+    { "path": "pages/help/help", "style": { "navigationBarTitleText": "使用说明" } }
   ],
   "tabBar": {
     "color": "#8A94A6",
