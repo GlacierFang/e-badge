@@ -72,6 +72,13 @@ jobs:
           gcc -Wall -Wextra -Werror -std=c11 -I firmware/src               firmware/src/ui/key_sm.c firmware/test/host/test_key_sm.c               -o /tmp/test_key_sm
           /tmp/test_key_sm
 
+      - name: 字库覆盖抽查（常用中文不能缺字）
+        working-directory: .
+        run: |
+          set -e
+          gcc -Wall -Wextra -std=c11 -I firmware/src               firmware/test/host/test_font.c -o /tmp/test_font
+          /tmp/test_font
+
       - name: 历法对照（农历 vs zhdate）
         working-directory: .
         run: |

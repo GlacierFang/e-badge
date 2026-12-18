@@ -45,6 +45,19 @@ CHARSET = (
 )
 
 
+def gb2312_level1():
+    # GB2312 一级汉字（3755 个常用字）—— 覆盖日常中文
+    # 区 16..55（第一个字节 0xB0..0xD7），每个区 94 个字
+    out = []
+    for hi in range(0xB0, 0xD8):
+        for lo in range(0xA1, 0xFF):
+            try:
+                ch = bytes([hi, lo]).decode('gb2312')
+            except UnicodeDecodeError:
+                continue
+            out.append(ch)
+    return out
+
 def download_full():
     """下载全量 Unifont 到缓存（仅 --extend 需要）。"""
     if os.path.exists(CACHE):
@@ -93,7 +106,7 @@ def extend_subset():
     verify(path)
     glyphs = parse_glyphs(path)
     need, missing, seen = [], [], set()
-    for ch in CHARSET:
+    for ch in list(CHARSET) + gb2312_level1():
         cp = ord(ch)
         if cp in seen:
             continue
@@ -117,7 +130,7 @@ def extend_subset():
 def build():
     glyphs = parse_glyphs(SUBSET)
     need, missing, seen = [], [], set()
-    for ch in CHARSET:
+    for ch in list(CHARSET) + gb2312_level1():
         cp = ord(ch)
         if cp in seen:
             continue

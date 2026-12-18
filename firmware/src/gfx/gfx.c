@@ -205,9 +205,14 @@ void gfx_text_cjk(int x, int y, const char *s, uint16_t color)
             cx += 9;
             continue;
         }
+        /* 字库按 codepoint 升序 -> 二分查找（3756 字时线性扫太慢） */
         const cjk_glyph_t *g = NULL;
-        for (int i = 0; i < FONT_CJK16_COUNT; i++) {
-            if (font_cjk16[i].cp == cp) { g = &font_cjk16[i]; break; }
+        int lo = 0, hi = FONT_CJK16_COUNT - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) / 2;
+            if (font_cjk16[mid].cp == (uint32_t)cp) { g = &font_cjk16[mid]; break; }
+            if (font_cjk16[mid].cp < (uint32_t)cp) lo = mid + 1;
+            else hi = mid - 1;
         }
         if (g) {
             for (int row = 0; row < 16; row++) {
