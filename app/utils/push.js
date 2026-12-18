@@ -10,9 +10,26 @@ const PUSH_INTERVAL = 15 * 60 * 1000
 let timer = null
 let city = { lat: 39.9042, lon: 116.4074, name: '北京' }
 
+const CITY_KEY = 'ebadge_city'
+
+/* 读已保存的城市（App 启动时调用） */
+export function getCity() {
+  try {
+    const c = uni.getStorageSync(CITY_KEY)
+    if (c && c.lat) {
+      city = c
+      return c
+    }
+  } catch (e) { /* 没存过 */ }
+  return city
+}
+
 /* 选城市（设置页调用） */
 export function setCity(c) {
   city = c
+  try {
+    uni.setStorageSync(CITY_KEY, c)
+  } catch (e) { /* 存不了也不影响本次 */ }
   pushNow()
 }
 

@@ -135,6 +135,12 @@ class Canvas:
                             self.blend(int(x + col), int(y + row), rgb, a)
             x += fw + 1
 
+    def rect_outline(self, x, y, w, h, rgb, a=255):
+        self.line(x, y, x + w - 1, y, rgb, a)
+        self.line(x, y + h - 1, x + w - 1, y + h - 1, rgb, a)
+        self.line(x, y, x, y + h - 1, rgb, a)
+        self.line(x + w - 1, y, x + w - 1, y + h - 1, rgb, a)
+
     def text_cjk(self, x, y, s, rgb, a=255):
         for ch in s:
             cp = ord(ch)
@@ -303,14 +309,17 @@ def card_lamp(c):
 
 
 def card_remote(c):
-    """遥控器：遥控器图形 + 键位图标"""
+    """遥控器：遥控器图形 + 4 个键位图标，当前选中的高亮框"""
     c.image("assets/icons/card/card_remote.png", 72, 52, 2)
     keys = ["key_camera", "key_page", "key_vol_up", "key_vol_down"]
     x = 32
-    for k in keys:
+    for i, k in enumerate(keys):
         c.image("assets/icons/key/%s.png" % k, x, 162, 1)
+        if i == 0:   # 默认选中第一个（相机）—— 与固件一致：当前键有高亮框
+            c.rect_outline(x - 2, 160, 28, 28, ACCENT)
         x += 48
-    c.text_center(196, "BLE HID 已连接", "1206", MUTED)
+    c.text_cjk_center(196, "已连接", MUTED)
+
 
 
 def card_notify(c):
