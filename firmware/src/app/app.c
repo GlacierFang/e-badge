@@ -196,6 +196,18 @@ void ble_on_packet(const proto_pkt_t *pkt)
             }
             break;
         }
+        case PKG_SET_TIMER: {
+            if (pkt->len >= 2) {
+                int sec = (pkt->payload[0] << 8) | pkt->payload[1];
+                if (sec > 0) {
+                    g_state.timer_total = sec;
+                    g_state.timer_left = sec;
+                    g_state.timer_running = 0;
+                    ESP_LOGI(TAG, "倒计时设为 %d 秒", sec);
+                }
+            }
+            break;
+        }
         case PKG_SET_WHEEL: {
             memcpy(json, pkt->payload, (size_t)len);
             json[len] = 0;

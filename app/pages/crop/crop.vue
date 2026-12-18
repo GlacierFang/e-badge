@@ -133,6 +133,14 @@ export default {
       }
       step()
     },
+    /* 记下本地缩略路径：图库页按名字对上就能显示缩略图 */
+    rememberLocal(name, path) {
+      try {
+        const raw = uni.getStorageSync('ebadge_local_photos') || {}
+        raw[name] = path
+        uni.setStorageSync('ebadge_local_photos', raw)
+      } catch (e) { /* 存不了也不影响下发 */ }
+    },
     fail(msg) {
       this.sending = false
       this.msg = '失败：' + msg

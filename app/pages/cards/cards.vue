@@ -19,6 +19,33 @@
       <text class="accent">{{ realMerit }}</text>
     </view>
 
+    <!-- 遥控器 -->
+    <view class="card">
+      <text>遥控器当前键</text>
+      <view class="row effects">
+        <text v-for="(k, i) in hidKeys" :key="i" class="chip"
+              :class="{ on: hidKey === i }" @click="pickHid(i)">{{ k.name }}</text>
+      </view>
+      <text class="muted">设备的按键会把这个键发给手机（音量/上下曲/相机）。</text>
+    </view>
+
+    <!-- 倒计时 -->
+    <view class="card">
+      <text>倒计时时长</text>
+      <view class="row effects">
+        <text v-for="m in timerPresets" :key="m.v" class="chip"
+              :class="{ on: timerMin === m.v }" @click="pickTimer(m.v)">{{ m.name }}</text>
+      </view>
+      <text class="muted">设备上单击开始/暂停，双击回菜单。</text>
+    </view>
+
+    <!-- 通知文本 -->
+    <view class="card">
+      <text>发一条通知（显示在通知卡）</text>
+      <input v-model="notice" class="inp" placeholder="例如：今天也要好好吃饭" />
+      <view class="btn" @click="sendNotice">发送</view>
+    </view>
+
     <!-- 转盘选项 -->
     <view class="card">
       <view class="row between">
@@ -52,7 +79,7 @@
 </template>
 
 <script>
-import { setCardsMask, setWheel, setLamp } from '../../utils/protocol.js'
+import { setCardsMask, setWheel, setLamp, setKey, setNotice, setTimer } from '../../utils/protocol.js'
 import { send, state } from '../../utils/ble.js'
 
 export default {
@@ -60,15 +87,26 @@ export default {
     return {
       mask: 0b000011111,
       merit: 0,
-      wheel: ['今天吃火锅', '加个鸡腿', '再来一次'],
+      notice: '',
       effect: 1,
+      hidKey: 4,
+      timerMin: 25,
       color: '#FFC24B',
       brightness: 80,
+      hidKeys: [
+        { name: '音量+', v: 0 }, { name: '音量-', v: 1 },
+        { name: '下一曲', v: 2 }, { name: '上一曲', v: 3 }, { name: '相机', v: 4 },
+      ],
+      timerPresets: [
+        { name: '25分钟', v: 25 }, { name: '45分钟', v: 45 },
+        { name: '5分钟', v: 5 }, { name: '90分钟', v: 90 },
+      ],
       effects: [
         { name: '纯色', v: 0 }, { name: '呼吸', v: 1 }, { name: '跑马', v: 2 },
         { name: '渐变', v: 3 }, { name: '彩虹', v: 4 }, { name: '脉冲', v: 5 },
       ],
       colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF', '#FF6B6B'],
+      wheel: ['今天吃火锅', '加个鸡腿', '再来一次'],
       cards: [
         { id: 0, name: '图库' }, { id: 1, name: '时钟' }, { id: 2, name: '天气' },
         { id: 3, name: '二维码' }, { id: 4, name: '木鱼' }, { id: 5, name: '转盘' },
@@ -88,6 +126,21 @@ export default {
       e.detail.value.forEach(v => { m |= 1 << v })
       this.mask = m
       send(setCardsMask(m, 15)).catch(() => {})
+    },
+    pickHid(i) {
+      this.hidKey = i
+      send(setKey(i)).catch(() => {})
+    },
+    pickTimer(min) {
+      this.timerMin = min
+      send(setTimer(min * 60)).catch(() => {})
+    },
+    sendNotice() {
+      if (!this.notice) return uni.showToast({ title: '写点什么', icon: 'none' })
+      send(setNotice(this.notice)).then(() => {
+        uni.showToast({ title: '已发送', icon: 'none' })
+        this.notice = ''
+      }).catch(e => uni.showToast({ title: e.message, icon: 'none' }))
     },
     addWheel() {
       if (this.wheel.length < 16) this.wheel.push('新选项')
@@ -121,7 +174,7 @@ export default {
 .page { padding: 16px; }
 .card { margin-bottom: 16px; }
 .item { margin-top: 10px; }
-.inp { flex: 1; border-bottom: 1px solid #333B4A; padding: 6px 0; margin-right: 12px; }
+.inp { border-bottom: 1px solid #333B4A; padding: 6px 0; margin-right: 12px; }
 .effects { margin-top: 12px; flex-wrap: wrap; }
 .chip {
   padding: 6px 12px; margin: 0 8px 8px 0; border-radius: 14px;

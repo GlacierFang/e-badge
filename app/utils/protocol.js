@@ -29,6 +29,7 @@ export const PKG = {
   PING: 0x19,
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
+  SET_TIMER: 0x1F,
   AUTH: 0x1A,
   AUTH_RESULT: 0x08,
 }
@@ -150,4 +151,25 @@ export function setIdle(sec) {
 /* 配对：把设备屏上的 6 位码发给设备 */
 export function auth(pin) {
   return encode(PKG.AUTH, new TextEncoder().encode(JSON.stringify({ pin: String(pin) })))
+}
+
+/* 遥控器：指定当前选中的键（0 音量+ 1 音量- 2 下一曲 3 上一曲 4 相机） */
+export function setKey(key) {
+  return encode(PKG.SET_KEY, new Uint8Array([key & 0xff]))
+}
+
+/* 通知/歌词文本 */
+export function setNotice(text) {
+  return encode(PKG.SET_TEXT, new TextEncoder().encode(JSON.stringify({ text: String(text) })))
+}
+
+/* 倒计时：设定总秒数（设备上开始/暂停由按键控制） */
+export function setTimer(totalSec) {
+  return encode(PKG.SET_TIMER, new Uint8Array([
+    (totalSec >> 8) & 0xff, totalSec & 0xff ]))
+}
+
+/* 删除设备上的某张图 */
+export function delPhoto(name) {
+  return encode(PKG.DEL_PHOTO, new TextEncoder().encode(JSON.stringify({ name: String(name) })))
 }
