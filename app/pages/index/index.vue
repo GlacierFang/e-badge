@@ -59,6 +59,7 @@
 <script>
 import { scan, connect, state, send } from '../../utils/ble.js'
 import { setCard, auth } from '../../utils/protocol.js'
+import { startPush } from '../../utils/push.js'
 
 export default {
   data() {
@@ -104,6 +105,7 @@ export default {
         this.deviceName = list[0].name
         this.authed = false
         uni.hideLoading()
+        startPush()   /* 连上就推时间+天气，之后每 15 分钟一次 */
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '连接失败', icon: 'none' })
