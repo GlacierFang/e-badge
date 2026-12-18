@@ -45,19 +45,27 @@
     "list": [
       {
         "pagePath": "pages/index/index",
-        "text": "首页"
+        "text": "首页",
+        "iconPath": "static/icons/tab/tab_home.png",
+        "selectedIconPath": "static/icons/tab/tab_home_on.png"
       },
       {
         "pagePath": "pages/photos/photos",
-        "text": "图片"
+        "text": "图片",
+        "iconPath": "static/icons/tab/tab_photos.png",
+        "selectedIconPath": "static/icons/tab/tab_photos_on.png"
       },
       {
         "pagePath": "pages/cards/cards",
-        "text": "卡片"
+        "text": "卡片",
+        "iconPath": "static/icons/tab/tab_cards.png",
+        "selectedIconPath": "static/icons/tab/tab_cards_on.png"
       },
       {
         "pagePath": "pages/settings/settings",
-        "text": "设置"
+        "text": "设置",
+        "iconPath": "static/icons/tab/tab_settings.png",
+        "selectedIconPath": "static/icons/tab/tab_settings_on.png"
       }
     ]
   },
