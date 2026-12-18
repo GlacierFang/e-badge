@@ -52,7 +52,6 @@
         <view class="chip" @click="useCurrentWifi">用手机当前网络</view>
       </view>
       <text v-if="wifiMsg" class="warn">{{ wifiMsg }}</text>
-      <text v-if="wifiDiag" class="diag">{{ wifiDiag }}</text>
       <text v-if="wifiNeedSettings" class="accent goset" @click="goSettings">去系统设置里授权 ›</text>
       <view v-if="wifiList.length" class="wlist">
         <view v-for="(w, i) in wifiList" :key="i" class="row between item" @click="pickWifi(w)">
@@ -74,7 +73,7 @@
 
 <script>
 import { send } from '../../utils/ble.js'
-import { requestPermissions, wifiPermissions, openAppSettings, androidRelease, isGranted } from '../../utils/android-perm.js'
+import { requestPermissions, wifiPermissions, openAppSettings } from '../../utils/android-perm.js'
 import { setWifi, setIdle } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
 import { setCity, getCity } from '../../utils/push.js'
@@ -91,7 +90,6 @@ export default {
       wifiScanning: false,
       wifiMsg: '',
       wifiNeedSettings: false,
-      wifiDiag: '',
       idles: [
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
         { name: '3分', v: 180 }, { name: '永不', v: 0 },
@@ -236,7 +234,6 @@ export default {
         return
       }
       try {
-        this.wifiDiag = ''
         const main = plus.android.runtimeMainActivity()
         const Context = plus.android.importClass('android.content.Context')
         plus.android.importClass('android.net.wifi.WifiManager')
@@ -279,10 +276,6 @@ export default {
 
         this.wifiList = list
         this.wifiScanning = false
-        const rel = androidRelease()
-        const hasWifiState = isGranted('android.permission.ACCESS_WIFI_STATE')
-        const hasChangeWifi = isGranted('android.permission.CHANGE_WIFI_STATE')
-        this.wifiDiag = '诊断: Android ' + rel + ' | startScan=' + String(started) + ' (' + startType + ') | 广播=' + gotBroadcast + ' | 原始=' + total + ' | 结果=' + list.length + ' | 定位授权=' + pr.granted.length + ' | WIFI_STATE=' + hasWifiState + ' | CHANGE_WIFI=' + hasChangeWifi
         if (!list.length) {
           this.wifiMsg = started
             ? '没扫到网络（定位/Wi-Fi 开关都已开）。可稍等 10 秒再点，或手动填 SSID'
@@ -367,7 +360,6 @@ export default {
 .wlist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 .warn { display: block; color: #FF6B6B; font-size: 12px; margin-top: 8px; }
 .goset { display: block; margin-top: 6px; font-size: 12px; }
-.diag { display: block; color: #6B7280; font-size: 11px; margin-top: 6px; word-break: break-all; }
 .citylist { margin: 8px 0; }
 .citylist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 </style>
