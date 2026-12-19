@@ -117,7 +117,7 @@ function afterConnect(deviceId, resolve, reject) {
       deviceId,
       success: res => {
         const svc = (res.services || []).find(s => up(s.uuid) === SERVICE_UUID)
-        if (!svc) return reject(new Error('设备上没有 e-badge 服务'))
+        if (!svc) return reject(new Error('设备上没有 e-badge 服务；实际返回的服务：' + ((res.services || []).map(x => x.uuid).join(', ') || '（空列表）')))
         state.writeServiceId = svc.uuid
         state.notifyServiceId = svc.uuid
         uni.getBLEDeviceCharacteristics({
