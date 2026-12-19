@@ -121,10 +121,14 @@ int ble_send_to(uint16_t conn, uint8_t type, const uint8_t *payload, int len)
         ESP_LOGW(TAG, "负载 %d 超过单包上限 %d，丢弃", len, BLE_MAX_PAYLOAD);
         return -1;
     }
-    uint8_t buf[PROTO_HDR_LEN + PROTO_MAX_PAYLOAD];
-    int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
-    if (n < 0) return -1;
+    /* 堆上分配：这个函数既可能被 nimble_host 任务（GATT 回调）调用，
+     * 也可能被主循环调用，静态缓冲会串，栈上又太大。 */
+    uint8_t *buf = (uint8_t *)pvPortMalloc(PROTO_HDR_LEN + PROTO_MAX_PAYLOAD);
+    if (!buf) return -1;
+    int n = proto_encode(type, payload, len, s_tx_seq++, buf, PROTO_HDR_LEN + PROTO_MAX_PAYLOAD);
+    if (n < 0) { free(buf); return -1; }
     struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, (uint16_t)n);
+    free(buf);
     if (!om) return -1;
     int rc = ble_gatts_notify_custom(conn, s_notify_handle, om);
     if (rc != 0) {
@@ -153,7 +157,8 @@ static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
         return 0;
     }
 
-    uint8_t buf[512];
+    /* 静态缓冲：这函数跑在 nimble_host 任务栈上，512 字节放栈会挤爆它 */
+    static uint8_t buf[512];
     uint16_t len = 0;
     if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0) {
         return BLE_ATT_ERR_UNLIKELY;

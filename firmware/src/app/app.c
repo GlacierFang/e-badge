@@ -11,6 +11,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 
@@ -173,13 +174,23 @@ void ble_on_packet(const proto_pkt_t *pkt)
             /* payload[0] = 页号（从 0 开始，每页 12 个名字） */
             int page = (pkt->len >= 1) ? pkt->payload[0] : 0;
             if (page < 0) page = 0;
-            char names[300];
-            photo_names_page(names, sizeof(names), page * 12, 12);
-            char out[340];
-            snprintf(out, sizeof(out),
+            /* 这些缓冲不能放栈上：GATT 回调跑在 nimble_host 任务栈里，
+             * 再叠加收包缓冲与发包缓冲会爆栈（Stack protection fault）。 */
+            char *names = (char *)pvPortMalloc(512);
+            char *out = (char *)pvPortMalloc(640);
+            if (!names || !out) {
+                if (names) free(names);
+                if (out) free(out);
+                ESP_LOGW(TAG, "内存不足，回图库名单失败");
+                break;
+            }
+            photo_names_page(names, 512, page * 12, 12);
+            snprintf(out, 640,
                      "{\"total\":%d,\"page\":%d,\"names\":\"%s\"}",
                      photo_count(), page, names);
             ble_send(PKG_PHOTO_LIST, (const uint8_t *)out, (int)strlen(out));
+            free(names);
+            free(out);
             break;
         }
         case PKG_SET_TIMER: {

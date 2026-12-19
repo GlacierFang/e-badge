@@ -37,8 +37,6 @@ app_state_t g_state = {
 };
 
 static uint32_t s_merit_at = 0;     /* 木鱼回弹动画 */
-static uint32_t s_wheel_at = 0;     /* 转盘旋转 */
-static int      s_wheel_idx = 0;
 static uint32_t s_gallery_at = 0;
 static int      s_photo_idx = 0;
 static uint32_t s_last_tick = 0;
@@ -210,51 +208,6 @@ static void woodfish_click(void)
     g_state.merit++;
     merit_save();
     s_merit_at = (uint32_t)(esp_timer_get_time() / 1000);
-}
-
-/* ---------------- 5 动态转盘 ---------------- */
-static const char *wheel_names[] = { "火锅", "鸡腿", "再来", "睡觉", "摸鱼" };
-static const int wheel_count = (int)(sizeof(wheel_names) / sizeof(wheel_names[0]));
-static void wheel_render(void)
-{
-    for (int k = 0; k < wheel_count; k++) {
-        uint16_t c;
-        switch (k) {
-            case 0: c = gfx_color(0xFF, 0x6B, 0x6B); break;
-            case 1: c = gfx_color(0xFF, 0xC2, 0x4B); break;
-            case 2: c = gfx_color(0x4A, 0xDE, 0x80); break;
-            case 3: c = gfx_color(0x60, 0xA5, 0xFA); break;
-            default: c = gfx_color(0xF4, 0x72, 0xB6); break;
-        }
-        float a0 = -90.0f + 360.0f * k / wheel_count + 2.0f;
-        float a1 = -90.0f + 360.0f * (k + 1) / wheel_count - 2.0f;
-        for (float deg = a0; deg <= a1; deg += 0.8f) {
-            float rad = deg * 0.0174532925f;
-            int x = 120 + (int)(78 * cosf(rad));
-            int y = 120 + (int)(78 * sinf(rad));
-            gfx_pixel(x, y, c);
-            gfx_pixel(x, y + 1, c);
-            gfx_pixel(x, y - 1, c);
-        }
-    }
-    gfx_fill_circle(120, 120, 26, gfx_color(0x1A, 0x1F, 0x28));
-    gfx_fill_circle(120, 120, 8, gfx_color(0x3A, 0x42, 0x52));
-    gfx_line(120, 120, 120, 42, gfx_pal_fg(), 3);
-    gfx_fill_rect(116, 34, 8, 8, gfx_pal_accent());
-
-    for (int k = 0; k < wheel_count; k++) {
-        float deg = -90.0f + 360.0f * (k + 0.5f) / wheel_count;
-        float rad = deg * 0.0174532925f;
-        int cx = 120 + (int)(52 * cosf(rad));
-        int cy = 120 + (int)(52 * sinf(rad));
-        int w = gfx_text_cjk_width(wheel_names[k]);
-        gfx_text_cjk(cx - w / 2, cy - 8, wheel_names[k], gfx_pal_fg());
-    }
-}
-static void wheel_click(void)
-{
-    s_wheel_idx = (s_wheel_idx + 3) % (wheel_count > 0 ? wheel_count : 1);   /* 随机感：位移 2 或 3 */
-    s_wheel_at = (uint32_t)(esp_timer_get_time() / 1000);
 }
 
 /* ---------------- 6 氛围灯 ---------------- */
@@ -453,7 +406,6 @@ const card_t g_cards[CARD_COUNT] = {
     { weather_render, NULL,       NULL,         NULL, NULL },
     { qr_render,    NULL,        NULL,         NULL, NULL },
     { woodfish_render, NULL,     woodfish_click, NULL, NULL },
-    { wheel_render, NULL,        wheel_click,  NULL, NULL },
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
@@ -464,7 +416,7 @@ const card_t g_cards[CARD_COUNT] = {
 static int s_menu_open = 0;
 static const char *menu_labels[CARD_COUNT] = {
     "图库", "时钟", "天气月相", "二维码", "木鱼",
-    "转盘", "氛围灯", "倒计时", "日历", "重置设备",
+    "氛围灯", "倒计时", "日历", "重置设备",
 };
 
 void menu_open(void) { s_menu_open = 1; }
@@ -485,7 +437,7 @@ void menu_render(int sel, int count)
     int xs[3] = { 16, 96, 176 };
     const char *icons[CARD_COUNT] = {
         "card_gallery", "card_clock", "card_weather", "card_qr", "card_woodfish",
-        "card_wheel", "card_lamp", "card_timer", "card_calendar", "ui_check",
+        "card_lamp", "card_timer", "card_calendar", "ui_check",
     };
     for (int k = 0; k < 3; k++) {
         int id = idx[k];

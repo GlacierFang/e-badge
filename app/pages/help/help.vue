@@ -22,7 +22,7 @@
     </view>
 
     <view class="card">
-      <text class="t-title">10 张卡怎么用（按菜单顺序）</text>
+      <text class="t-title">9 张卡怎么用（按菜单顺序）</text>
       <view v-for="(c, i) in cards" :key="i" class="crow">
         <text class="cname">{{ c.name }}</text>
         <text class="cdesc">{{ c.desc }}</text>
@@ -81,7 +81,6 @@ export default {
         { name: '天气', desc: '温度 + 天气图标 + 文案；单击打开菜单' },
         { name: '二维码', desc: '显示 App 上传的二维码图片；没传过显示占位' },
         { name: '木鱼', desc: '单击敲一下 +1 功德（已保存）；双击回菜单' },
-        { name: '转盘', desc: '单击起转；双击回菜单' },
         { name: '氛围灯', desc: '单击换效果；双击回菜单' },
         { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },
