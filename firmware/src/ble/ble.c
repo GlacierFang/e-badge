@@ -232,7 +232,7 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
             {
                 .uuid = &UUID_WRITE.u,
                 .access_cb = gatt_write_cb,
-                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC,  /* 需加密：手机写时自动拿已绑定的 LTK 加密 */
                 .val_handle = &s_write_handle,
             },
             {
