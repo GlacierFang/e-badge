@@ -53,6 +53,7 @@ UI = [
     ("ui_arrow_left", 24, 24, "左箭头 —— 菜单横向滚动提示"),
     ("ui_arrow_right", 24, 24, "右箭头 —— 菜单横向滚动提示"),
     ("ui_check", 24, 24, "对勾 —— 倒计时已完成"),
+    ("ui_bluetooth", 24, 24, "蓝牙图标 —— 等待配对页（Lucide ISC）"),
 ]
 
 BITMAP = [
