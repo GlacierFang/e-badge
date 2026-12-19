@@ -43,10 +43,11 @@
 
 <script>
 import { send, state, maxChunkPayload } from '../../utils/ble.js'
-import { PKG, encode } from '../../utils/protocol.js'
+import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
 
 const W = 240
+function dist2(dx, dy) { return Math.sqrt(dx * dx + dy * dy) }
 
 export default {
   data() {
@@ -119,7 +120,7 @@ export default {
     onStart(e) {
       const ts = e.touches || []
       if (ts.length >= 2) {
-        this._startDist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
+        this._startDist = dist2(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
         this._startZoom = this.zoom
         this._startPanX = this.panX
         this._startPanY = this.panY
@@ -134,7 +135,7 @@ export default {
     onMove(e) {
       const ts = e.touches || []
       if (ts.length >= 2) {
-        const d = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
+        const d = dist2(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
         if (!this._startDist) {
           this._startDist = d
           this._startZoom = this.zoom
@@ -184,7 +185,7 @@ export default {
                 size: bytes.length,
                 crc32: crc32(bytes),
               }
-              send(encode(PKG.SET_IMG_META, new TextEncoder().encode(JSON.stringify(meta))))
+              send(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
                 .then(() => this.chunk(bytes, name))
                 .catch(e => this.fail(e.message || '下发失败'))
             },

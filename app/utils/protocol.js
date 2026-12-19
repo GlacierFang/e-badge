@@ -51,6 +51,49 @@ function u16(v) {
   return [v & 0xff, (v >> 8) & 0xff]
 }
 
+
+/* UTF-8 编码/解码（纯 JS，不依赖 TextEncoder / TextDecoder —— 部分 uni-app 运行环境没有） */
+export function utf8Encode(str) {
+  const s = String(str)
+  const out = []
+  for (let i = 0; i < s.length; i++) {
+    let cp = s.charCodeAt(i)
+    if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < s.length) {
+      const lo = s.charCodeAt(i + 1)
+      if (lo >= 0xDC00 && lo <= 0xDFFF) {
+        cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
+        i++
+      }
+    }
+    if (cp < 0x80) out.push(cp)
+    else if (cp < 0x800) out.push(0xC0 | (cp >> 6), 0x80 | (cp & 0x3F))
+    else if (cp < 0x10000) out.push(0xE0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F))
+    else out.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3F), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F))
+  }
+  return new Uint8Array(out)
+}
+
+export function utf8Decode(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+  let s = ''
+  let i = 0
+  while (i < b.length) {
+    const c = b[i++]
+    let cp
+    if (c < 0x80) cp = c
+    else if (c < 0xE0) cp = ((c & 0x1F) << 6) | (b[i++] & 0x3F)
+    else if (c < 0xF0) cp = ((c & 0x0F) << 12) | ((b[i++] & 0x3F) << 6) | (b[i++] & 0x3F)
+    else cp = ((c & 0x07) << 18) | ((b[i++] & 0x3F) << 12) | ((b[i++] & 0x3F) << 6) | (b[i++] & 0x3F)
+    if (cp > 0xFFFF) {
+      cp -= 0x10000
+      s += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF))
+    } else {
+      s += String.fromCharCode(cp)
+    }
+  }
+  return s
+}
+
 /* 组包：payload 为 Uint8Array / ArrayBuffer */
 export function encode(type, payload, seq = 0) {
   const data = payload instanceof ArrayBuffer
@@ -78,7 +121,7 @@ export function decode(buf) {
   }
   let json = null
   try {
-    const txt = new TextDecoder('utf-8').decode(payload)
+    const txt = utf8Decode(payload)
     if (txt.startsWith('{')) json = JSON.parse(txt)
   } catch (e) {
     /* 非 JSON 负载（HEARTBEAT 等）*/
@@ -99,11 +142,11 @@ export function setTime(unixSec, tzOffsetMin) {
 }
 
 export function setWeather(obj) {
-  return encode(PKG.SET_WEATHER, new TextEncoder().encode(JSON.stringify(obj)))
+  return encode(PKG.SET_WEATHER, utf8Encode(JSON.stringify(obj)))
 }
 
 export function setText(obj) {
-  return encode(PKG.SET_TEXT, new TextEncoder().encode(JSON.stringify(obj)))
+  return encode(PKG.SET_TEXT, utf8Encode(JSON.stringify(obj)))
 }
 
 /* 图库切换间隔（秒）。卡片掩码已废弃：payload[0..1] 固定占位，固件只读 [2..3] */
@@ -116,7 +159,7 @@ export function setGalleryInterval(intervalSec) {
 }
 
 export function setWifi(cfg) {
-  return encode(PKG.SET_WIFI, new TextEncoder().encode(JSON.stringify(cfg)))
+  return encode(PKG.SET_WIFI, utf8Encode(JSON.stringify(cfg)))
 }
 
 export function ping() {
@@ -144,17 +187,17 @@ export function setIdle(sec) {
 
 /* 配对：把设备屏上的 6 位码发给设备 */
 export function auth(pin) {
-  return encode(PKG.AUTH, new TextEncoder().encode(JSON.stringify({ pin: String(pin) })))
+  return encode(PKG.AUTH, utf8Encode(JSON.stringify({ pin: String(pin) })))
 }
 
 /* 通知/歌词文本 */
 export function setNotice(text) {
-  return encode(PKG.SET_TEXT, new TextEncoder().encode(JSON.stringify({ text: String(text) })))
+  return encode(PKG.SET_TEXT, utf8Encode(JSON.stringify({ text: String(text) })))
 }
 
 /* 删除设备上的某张图 */
 export function delPhoto(name) {
-  return encode(PKG.DEL_PHOTO, new TextEncoder().encode(JSON.stringify({ name: String(name) })))
+  return encode(PKG.DEL_PHOTO, utf8Encode(JSON.stringify({ name: String(name) })))
 }
 
 
