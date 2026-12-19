@@ -106,6 +106,20 @@ jobs:
           echo "PIORC=$rc" | tee -a build.log
           exit $rc
 
+      # 整包固件：首次烧录只烧这一个文件（0x0 一次写完 bootloader+分区表+otadata+app）
+      - name: 合并整包固件（merged-firmware.bin）
+        run: |
+          set -e
+          pip install --quiet esptool
+          B=.pio/build/esp32-c3
+          python3 -m esptool merge_bin -o $B/merged-firmware.bin \
+            --flash_mode dio --flash_size 4MB \
+            0x0 $B/bootloader.bin \
+            0x8000 $B/partitions.bin \
+            0xe000 $B/ota_data_initial.bin \
+            0x10000 $B/firmware.bin
+          ls -la $B/merged-firmware.bin
+
       - name: 构建产物清单
         if: always()
         run: |
