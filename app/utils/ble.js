@@ -32,6 +32,7 @@ export const state = {
   status: {},          // 设备状态快照（0x09 STATE）
   enabledMask: 0,
   mtu: 23,
+  notifyOk: false,
 }
 
 const listeners = []
@@ -162,19 +163,40 @@ async function afterConnect(deviceId, resolve, reject) {
     if (!state.writeCharId) state.writeCharId = WRITE_UUID;
     if (!state.notifyCharId) state.notifyCharId = NOTIFY_UUID;
 
+    /* 订阅通知：不同基础库 API 名不一样，运行时探测；订阅失败不阻断连接（写数据不依赖通知） */
     step('正在订阅通知…');
-    await withTimeout(new Promise((rs, rj) => {
-      uni.notifyBLECharacteristicValue({
-        deviceId,
-        serviceId: state.notifyServiceId,
-        characteristicId: state.notifyCharId,
-        state: true,
-        success: rs,
-        fail: rj,
-      })
-    }), 5000, '订阅通知');
+    state.notifyOk = false;
+    const NOTIFY_APIS = ['notifyBLECharacteristicValue', 'notifyBLECharacteristicValueChange', 'setBLENotify'];
+    const fnName = NOTIFY_APIS.find(n => typeof uni[n] === 'function');
+    if (fnName) {
+      try {
+        await withTimeout(new Promise((rs, rj) => {
+          uni[fnName]({
+            deviceId,
+            serviceId: state.notifyServiceId,
+            characteristicId: state.notifyCharId,
+            state: true,
+            success: rs,
+            fail: rj,
+          })
+        }), 5000, '订阅通知');
+        state.notifyOk = true;
+      } catch (e) {
+        console.warn('[ebadge] 订阅通知失败：' + ((e && (e.errMsg || e.message)) || e));
+      }
+    } else {
+      console.warn('[ebadge] 当前运行库没有可用的通知订阅 API：' + NOTIFY_APIS.join('/'));
+    }
 
-    step('已连接');
+    try {
+      const names = ['createBLEConnection', 'closeBLEConnection', 'setBLEMTU', 'getBLEDeviceServices',
+        'getBLEDeviceCharacteristics', 'notifyBLECharacteristicValue', 'writeBLECharacteristicValue',
+        'readBLECharacteristicValue', 'getBLEDeviceRSSI', 'onBLECharacteristicValueChange']
+      const have = names.filter(n => typeof uni[n] === 'function')
+      console.log('[ebadge] 运行库可用 BLE API：' + have.join(', '))
+    } catch (e) { /* ignore */ }
+
+    step(state.notifyOk ? '已连接' : '已连接（通知未开启）');
     resolve(state);
   } catch (e) {
     reject(e instanceof Error ? e : new Error((e && (e.errMsg || e.message)) || '连接失败'));
