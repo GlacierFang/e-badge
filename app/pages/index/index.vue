@@ -30,7 +30,7 @@
     <view v-if="connected && !authed" class="card pair">
       <text class="big">输入配对码</text>
       <text class="muted">设备屏幕上会显示 6 位数字码</text>
-      <input v-model="pin" type="number" maxlength="6" class="pinin" placeholder="000000" />
+      <input v-model="pin" type="text" maxlength="6" class="pinin" placeholder="000000" />
       <view class="btn" @click="doAuth">配对</view>
     </view>
   </view>
@@ -74,6 +74,7 @@ export default {
         this.connected = true
         this.deviceName = list[0].name
         this.authed = false
+        state.authResult = null
         uni.hideLoading()
       } catch (e) {
         uni.hideLoading()
@@ -81,18 +82,25 @@ export default {
       }
     },
     doAuth() {
-      if (!/^[0-9]{6}$/.test(this.pin)) {
+      const pin = String(this.pin || '').trim()
+      if (!/^[0-9]{6}$/.test(pin)) {
         return uni.showToast({ title: '请输入 6 位数字', icon: 'none' })
       }
-      send(auth(this.pin))
-        .then(() => uni.showToast({ title: '已提交', icon: 'none' }))
-        .catch(e => uni.showToast({ title: e.message, icon: 'none' }))
+      state.authResult = null
+      send(auth(pin))
+        .then(() => uni.showToast({ title: '已提交，等待设备确认', icon: 'none' }))
+        .catch(e => uni.showToast({ title: '发送失败：' + (e.message || e.errMsg || ''), icon: 'none' }))
       setTimeout(() => {
         this.authed = state.authed
         if (this.authed) {
           /* 记住设备与配对码：下次打开 App 自动重连 + 自动配对 */
-          savePair({ deviceId: state.deviceId, name: this.deviceName, pin: this.pin })
+          savePair({ deviceId: state.deviceId, name: this.deviceName, pin })
           startPush()   /* 配对成功：推时间+天气，之后每 15 分钟一次 */
+          uni.showToast({ title: '配对成功', icon: 'none' })
+        } else if (state.authResult === 1) {
+          uni.showToast({ title: '配对码不对，看屏幕上的 6 位再试', icon: 'none' })
+        } else if (state.authResult == null) {
+          uni.showToast({ title: '设备没响应：确认已连接后再试', icon: 'none' })
         }
       }, 800)
     },

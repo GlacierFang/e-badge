@@ -28,6 +28,7 @@ export const state = {
   currentCard: -1,
   supportedMask: 0,
   authed: false,
+  authResult: null,   // AUTH_RESULT 最后一次结果: 0 成功 / 1 码错 / 2 未认证
   status: {},          // 设备状态快照（0x09 STATE）
   enabledMask: 0,
   mtu: 23,
@@ -155,12 +156,16 @@ export function connect(deviceId) {
       success: () => {
         state.connected = true
         // #ifdef APP-PLUS
-        uni.setBLEMTU({
-          deviceId,
-          mtu: 512,
-          success: r => { state.mtu = (r && r.mtu) || 512 },
-          complete: () => afterConnect(deviceId, resolve, reject),
-        })
+        if (typeof uni.setBLEMTU === 'function') {
+          uni.setBLEMTU({
+            deviceId,
+            mtu: 512,
+            success: r => { state.mtu = (r && r.mtu) || 512 },
+            complete: () => afterConnect(deviceId, resolve, reject),
+          })
+        } else {
+          afterConnect(deviceId, resolve, reject)
+        }
         // #endif
         // #ifndef APP-PLUS
         afterConnect(deviceId, resolve, reject)
@@ -190,6 +195,7 @@ export function onNotify() {
       state.status = pkt.json
     } else if (pkt.type === 0x08) {
       // AUTH_RESULT: 0 成功 / 1 码错 / 2 未认证
+      state.authResult = pkt.payload[0]
       state.authed = (pkt.payload[0] === 0)
     } else if (pkt.type === 0x01 && pkt.json) {
       state.currentCard = pkt.json.card
@@ -258,12 +264,16 @@ export function connectSaved() {
       success: () => {
         state.connected = true
         // #ifdef APP-PLUS
-        uni.setBLEMTU({
-          deviceId: p.deviceId,
-          mtu: 512,
-          success: r => { state.mtu = (r && r.mtu) || 512 },
-          complete: () => afterConnect(p.deviceId, resolve, reject),
-        })
+        if (typeof uni.setBLEMTU === 'function') {
+          uni.setBLEMTU({
+            deviceId: p.deviceId,
+            mtu: 512,
+            success: r => { state.mtu = (r && r.mtu) || 512 },
+            complete: () => afterConnect(p.deviceId, resolve, reject),
+          })
+        } else {
+          afterConnect(p.deviceId, resolve, reject)
+        }
         // #endif
         // #ifndef APP-PLUS
         afterConnect(p.deviceId, resolve, reject)

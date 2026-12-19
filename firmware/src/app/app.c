@@ -51,7 +51,15 @@ static void on_auth(const proto_pkt_t *pkt)
     memcpy(json, pkt->payload, (size_t)len);
     json[len] = 0;
     char given[16] = {0};
-    json_str(json, "pin", given, sizeof(given));
+    if (pkt->len == 6) {
+        /* 新格式：6 位数字 ASCII 裸载荷（省掉 JSON 与 MTU 依赖） */
+        int ok = 1;
+        for (int i = 0; i < 6; i++) {
+            if (pkt->payload[i] < '0' || pkt->payload[i] > '9') { ok = 0; break; }
+        }
+        if (ok) memcpy(given, pkt->payload, 6);
+    }
+    if (!given[0]) json_str(json, "pin", given, sizeof(given));
 
     uint8_t res;
     if (given[0] && strcmp(given, ble_pin()) == 0) {

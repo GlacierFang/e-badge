@@ -187,7 +187,10 @@ export function setIdle(sec) {
 
 /* 配对：把设备屏上的 6 位码发给设备 */
 export function auth(pin) {
-  return encode(PKG.AUTH, utf8Encode(JSON.stringify({ pin: String(pin) })))
+  /* 6 位数字裸 ASCII：payload 只有 6 字节（整包 13 字节 <= MTU 23 的 20 字节写上限），
+   * 不依赖 JSON / MTU 协商 */
+  const d = String(pin).replace(/[^0-9]/g, '').slice(0, 6)
+  return encode(PKG.AUTH, utf8Encode(d))
 }
 
 /* 通知/歌词文本 */

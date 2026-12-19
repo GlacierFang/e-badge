@@ -4,6 +4,7 @@
 #include "store/photo_store.h"
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_random.h"
 #include "host/ble_att.h"
 #include "host/ble_gatt.h"
@@ -41,6 +42,7 @@ static int  s_authed = 0;
 static char s_pin[8];
 static int s_current_card = 0;
 static uint32_t s_last_hb = 0;
+static uint32_t s_conn_at = 0;
 
 static void load_pin(void)
 {
@@ -160,14 +162,10 @@ static int gap_event(struct ble_gap_event *event, void *arg);
 static void start_adv(void)
 {
     static const char *name = "E-Badge";
-    static const ble_uuid16_t uuids16[1] = { BLE_UUID16_INIT(0x1812) };
     struct ble_hs_adv_fields fields;
     memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_DISC_LTD;
-    /* 安卓要看到广播里有 0x1812 才会把设备当 HID 输入设备 */
-    fields.uuids16 = uuids16;
-    fields.num_uuids16 = 1;
-    fields.uuids16_is_complete = 1;
+    /* 注意：之前广播里带 0x1812(HID) 会被手机系统当输入设备抢占连接，导致 App 连不上；先不放 */
     fields.name = (uint8_t *)name;
     fields.name_len = (uint8_t)strlen(name);
     fields.name_is_complete = 1;
@@ -192,8 +190,10 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 s_conn_handle = event->connect.conn_handle;
                 s_connected = 1;
                 s_authed = 0;
+                s_conn_at = (uint32_t)(esp_timer_get_time() / 1000);
                 hid_on_connect(s_conn_handle);
                 ESP_LOGI(TAG, "已连接");
+                start_adv();   /* 连接期间继续广播：随时可见，别等断开才回来 */
             } else {
                 s_connected = 0;
                 start_adv();
@@ -202,6 +202,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         case BLE_GAP_EVENT_DISCONNECT:
             s_connected = 0;
             s_authed = 0;
+            s_conn_at = 0;
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             hid_on_disconnect();
             ESP_LOGI(TAG, "已断开");
@@ -305,12 +306,19 @@ int ble_send(uint8_t type, const uint8_t *payload, int len)
 
 int ble_connected(void) { return s_connected; }
 int ble_authed(void) { return s_authed; }
-void ble_set_authed(int on) { s_authed = on ? 1 : 0; }
+void ble_set_authed(int on) { s_authed = on ? 1 : 0; if (on) s_conn_at = 0; }
 const char *ble_pin(void) { return s_pin; }
 
 void ble_tick(uint32_t now_ms)
 {
     if (!s_connected) return;
+    /* 连着但 60 秒都没认证过：这条连接不是我们的 App（可能是系统蓝牙），踢掉重开广播 */
+    if (!s_authed && s_conn_at && (now_ms - s_conn_at) > 60000) {
+        ESP_LOGW(TAG, "未认证连接超时 60s，断开");
+        s_conn_at = 0;
+        ble_gap_terminate(s_conn_handle, 0x13);   /* Remote User Terminated Connection */
+        return;
+    }
     if (now_ms - s_last_hb < 5000) return;
     s_last_hb = now_ms;
     uint8_t hb[3] = { 87, 200, 0 };
