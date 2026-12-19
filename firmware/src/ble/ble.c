@@ -27,26 +27,29 @@
 
 static const char *TAG = "ble";
 
-/* SMP/HCI 错误码 -> 可读串（IDF 这版 nimble 没有 ble_hs_err_to_str） */
+/* SMP/HCI 错误码 -> 可读串（用字面量，避免不同 nimble 版本的常量名差异） */
 static const char *sm_err_str(int st)
 {
     switch (st) {
-    case 0:                          return "OK";
-    case BLE_SM_ERR_PASSKEY:         return "PASSKEY(0x01)";
-    case BLE_SM_ERR_OOB:             return "OOB(0x02)";
-    case BLE_SM_ERR_AUTHREQ:         return "AUTHREQ(0x03)";
-    case BLE_SM_ERR_CONFIRM_MISMATCH:return "CONFIRM_MISMATCH(0x04)";
-    case BLE_SM_ERR_PAIR_NOT_SUPP:   return "PAIR_NOT_SUPP(0x05)";
-    case BLE_SM_ERR_CMD_NOT_SUPP:    return "CMD_NOT_SUPP(0x07)";
-    case BLE_SM_ERR_UNSPECIFIED:     return "UNSPECIFIED(0x08)";
-    case BLE_SM_ERR_REPEATED:        return "REPEATED(0x09)";
-    case BLE_SM_ERR_INVAL:           return "INVAL(0x0a)";
-    case BLE_SM_ERR_DHKEY:           return "DHKEY(0x0b)";
-    case BLE_SM_ERR_NUMCMP:          return "NUMCMP(0x0c)";
-    case BLE_SM_ERR_ALREADY:         return "ALREADY(0x0d)";
-    case BLE_SM_ERR_KEY_REJ:         return "KEY_REJ(0x0f)";
-    default:                         return "?";
+    case 0x00: return "OK";
+    case 0x01: return "PASSKEY";
+    case 0x02: return "OOB";
+    case 0x03: return "AUTHREQ";
+    case 0x04: return "CONFIRM_MISMATCH";
+    case 0x05: return "PAIR_NOT_SUPP";
+    case 0x06: return "ENC_KEY_SZ";
+    case 0x07: return "CMD_NOT_SUPP";
+    case 0x08: return "UNSPECIFIED";
+    case 0x09: return "REPEATED";
+    case 0x0a: return "INVAL";
+    case 0x0b: return "DHKEY";
+    case 0x0c: return "NUMCMP";
+    case 0x0d: return "ALREADY";
+    case 0x0e: return "CROSS_TRANS";
+    case 0x0f: return "KEY_REJ";
+    default:   return "?";
     }
+}
 }
 
 static const ble_uuid128_t UUID_SVC =
