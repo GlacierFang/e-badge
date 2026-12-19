@@ -166,7 +166,9 @@ async function afterConnect(deviceId, resolve, reject) {
     /* 订阅通知：不同基础库 API 名不一样，运行时探测；订阅失败不阻断连接（写数据不依赖通知） */
     step('正在订阅通知…');
     state.notifyOk = false;
-    const NOTIFY_APIS = ['notifyBLECharacteristicValue', 'notifyBLECharacteristicValueChange', 'setBLENotify'];
+    /* App 端(app-plus)社区实测可用的是 notifyBLECharacteristicValueChange；
+     notifyBLECharacteristicValue 是小程序端的同名（App 端运行库里没有，会报 not a function） */
+    const NOTIFY_APIS = ['notifyBLECharacteristicValueChange', 'notifyBLECharacteristicValue', 'setBLENotify'];
     const fnName = NOTIFY_APIS.find(n => typeof uni[n] === 'function');
     if (fnName) {
       try {
@@ -190,7 +192,8 @@ async function afterConnect(deviceId, resolve, reject) {
 
     try {
       const names = ['createBLEConnection', 'closeBLEConnection', 'setBLEMTU', 'getBLEDeviceServices',
-        'getBLEDeviceCharacteristics', 'notifyBLECharacteristicValue', 'writeBLECharacteristicValue',
+        'getBLEDeviceCharacteristics', 'notifyBLECharacteristicValueChange',
+        'notifyBLECharacteristicValue', 'writeBLECharacteristicValue',
         'readBLECharacteristicValue', 'getBLEDeviceRSSI', 'onBLECharacteristicValueChange']
       const have = names.filter(n => typeof uni[n] === 'function')
       console.log('[ebadge] 运行库可用 BLE API：' + have.join(', '))
