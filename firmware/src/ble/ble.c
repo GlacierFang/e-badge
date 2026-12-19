@@ -44,6 +44,8 @@ static char s_pin[8];
 static int s_current_card = 0;
 static uint32_t s_pin_num = 0;
 static int s_paired = 0;
+static int s_justworks = 0;      /* 已降级为 Just Works（手机不接受 MITM/passkey） */
+static int s_passkey_seen = 0;   /* 本次连接是否收到过 PASSKEY_ACTION */
 static int s_pairing_show = 0;
 static uint16_t s_sec_conn = BLE_HS_CONN_HANDLE_NONE;  /* 待发起安全请求的连接 */
 static uint32_t s_last_hb = 0;
@@ -345,20 +347,26 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             ESP_LOGI(TAG, "PASSKEY_ACTION conn=%u action=%d", h, act);
             struct ble_sm_io io;
             memset(&io, 0, sizeof(io));
+            int rc;
             if (act == BLE_SM_IOACT_DISP) {
                 io.action = BLE_SM_IOACT_DISP;
                 io.passkey = s_pin_num;
-                ble_sm_inject_io(h, &io);
+                rc = ble_sm_inject_io(h, &io);
                 s_pairing_show = 1;
-                ESP_LOGI(TAG, "请在手机系统配对框里输入屏上的配对码 %s", s_pin);
+                s_passkey_seen = 1;
+                ESP_LOGI(TAG, "请在手机系统配对框里输入屏上的配对码 %s（inject rc=%d）", s_pin, rc);
             } else if (act == BLE_SM_IOACT_NUMCMP) {
                 io.action = BLE_SM_IOACT_NUMCMP;
                 io.numcmp_accept = 1;
-                ble_sm_inject_io(h, &io);
+                rc = ble_sm_inject_io(h, &io);
                 s_pairing_show = 1;
+                s_passkey_seen = 1;
+                ESP_LOGI(TAG, "数字比对已接受（inject rc=%d）", rc);
             } else {
                 io.action = act;
-                ble_sm_inject_io(h, &io);
+                rc = ble_sm_inject_io(h, &io);
+                s_passkey_seen = 1;
+                ESP_LOGW(TAG, "未知 passkey action=%d（inject rc=%d）", act, rc);
             }
             return 0;
         }
@@ -387,8 +395,21 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                     ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
                 }
             } else {
-                ESP_LOGW(TAG, "配对失败/取消 status=%d", st);
+                ESP_LOGW(TAG, "配对失败/取消 status=%d (%s)", st, ble_hs_err_to_str(st));
                 if (!s_paired) s_pairing_show = 1;
+                if (!s_paired && !s_justworks) {
+                    /* 一次降级机会：手机不接受我们的 MITM/passkey 方案 -> 改 Just Works 再试一次 */
+                    s_justworks = 1;
+                    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+                    ble_hs_cfg.sm_mitm = 0;
+                    ESP_LOGW(TAG, "降级 Just Works（io_cap=NO_IO, mitm=0），删旧绑定等手机重连重试");
+                    struct ble_gap_conn_desc d2;
+                    if (ble_gap_conn_find(h, &d2) == 0) {
+                        ble_store_util_delete_peer(&d2.peer_id_addr);
+                    }
+                    s_pairing_show = 0;
+                    start_adv();
+                }
             }
             return 0;
         }
@@ -455,8 +476,9 @@ void ble_init(void)
     /* 链路加密：Just Works 绑定（SC）；应用层再用 6 位码确认"谁能操作" */
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;   /* 设备屏显示配对码，手机系统弹框输码 */
-    ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
-    ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    /* 官方 bleprph 示例：ENC | ID（ID/IRK 必须一起分配，否则部分安卓机型配对会失败） */
+    ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_mitm = 1;
     ble_hs_cfg.sm_sc = 1;
 
