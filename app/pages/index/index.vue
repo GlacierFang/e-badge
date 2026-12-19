@@ -72,7 +72,7 @@ export default {
     /* 连接过程分步提示（正在配对/连接/发现服务/订阅通知），避免卡住时不知道停在哪 */
     onProgress(msg => { this.connectMsg = msg })
     this._onPkt = pkt => {
-      if (pkt && pkt.type === 0x08 && pkt.payload && pkt.payload[0] === 0) this.onReady()
+      if (pkt && pkt.type === 0x08 && pkt.payload && pkt.payload[0] === 0) this.onDeviceAuthed()
     }
     onPacket(this._onPkt)
   },
@@ -94,7 +94,7 @@ export default {
     openHelp() {
       uni.navigateTo({ url: '/pages/help/help' })
     },
-    onReady() {
+    onDeviceAuthed() {   /* 注意：不能叫 onReady（uni-app 页面生命周期同名，会被框架接管） */
       savePair({ deviceId: state.deviceId, name: state.deviceName || this.deviceName })
       startPush()
     },
