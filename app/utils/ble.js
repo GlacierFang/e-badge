@@ -36,6 +36,18 @@ export const state = {
 
 const listeners = []
 
+/* 连接进度：把「当前卡在哪一步」报给界面，避免永远停在同一句话 */
+let progressHandler = null
+export function onProgress(fn) { progressHandler = fn }
+function step(msg) { if (progressHandler) { try { progressHandler(msg) } catch (e) { /* ignore */ } } }
+
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error(label + '超时（' + ms + 'ms）')), ms)),
+  ])
+}
+
 export function onPacket(fn) {
   listeners.push(fn)
 }
@@ -111,40 +123,62 @@ export function scan(timeout = 8000) {
 }
 
 /* 连上之后：协商 MTU（Android 主动请求；默认 23 只能写 20 字节）→ 发现服务/特征 → 订阅通知 */
-function afterConnect(deviceId, resolve, reject) {
-  setTimeout(() => {
-    uni.getBLEDeviceServices({
-      deviceId,
-      success: res => {
-        const svc = (res.services || []).find(s => up(s.uuid) === SERVICE_UUID)
-        if (!svc) return reject(new Error('设备上没有 e-badge 服务；实际返回的服务：' + ((res.services || []).map(x => x.uuid).join(', ') || '（空列表）')))
-        state.writeServiceId = svc.uuid
-        state.notifyServiceId = svc.uuid
-        uni.getBLEDeviceCharacteristics({
-          deviceId,
-          serviceId: svc.uuid,
-          success: cr => {
-            const chars = cr.characteristics || []
-            const w = chars.find(c => up(c.uuid) === WRITE_UUID)
-            const n = chars.find(c => up(c.uuid) === NOTIFY_UUID)
-            if (!w || !n) return reject(new Error('特征不完整'))
-            state.writeCharId = w.uuid
-            state.notifyCharId = n.uuid
-            uni.notifyBLECharacteristicValue({
-              deviceId,
-              serviceId: svc.uuid,
-              characteristicId: n.uuid,
-              state: true,
-              success: () => resolve(state),
-              fail: e => reject(e),
-            })
-          },
-          fail: e => reject(e),
-        })
-      },
-      fail: e => reject(e),
-    })
-  }, 300)
+/* 连上之后：协商 MTU -> 找服务（找不到就用已知 UUID 兜底）-> 订阅通知。
+ * 每步都有超时，任何一步不通都会 reject 并说明卡在哪，不再无限等待。 */
+async function afterConnect(deviceId, resolve, reject) {
+  try {
+    await wait(300);
+    step('正在发现服务…');
+    let svc = null;
+    try {
+      for (let i = 0; i < 3; i++) {
+        const res = await withTimeout(new Promise((rs, rj) => {
+          uni.getBLEDeviceServices({ deviceId, success: rs, fail: rj })
+        }), 5000, '服务发现');
+        const hit = (res.services || []).find(s => up(s.uuid) === SERVICE_UUID);
+        if (hit) { svc = hit; break; }
+        await wait(400);
+      }
+    } catch (e) { svc = null; }
+
+    if (svc) {
+      state.writeServiceId = svc.uuid;
+      state.notifyServiceId = svc.uuid;
+      try {
+        const cr = await withTimeout(new Promise((rs, rj) => {
+          uni.getBLEDeviceCharacteristics({ deviceId, serviceId: svc.uuid, success: rs, fail: rj })
+        }), 5000, '特征发现');
+        const chars = cr.characteristics || [];
+        const w = chars.find(c => up(c.uuid) === WRITE_UUID);
+        const n = chars.find(c => up(c.uuid) === NOTIFY_UUID);
+        if (w) state.writeCharId = w.uuid;
+        if (n) state.notifyCharId = n.uuid;
+      } catch (e) { /* 用固定 UUID 兜底 */ }
+    } else {
+      /* 兜底：不依赖服务发现，直接用我们已知的 UUID */
+      state.writeServiceId = SERVICE_UUID;
+      state.notifyServiceId = SERVICE_UUID;
+    }
+    if (!state.writeCharId) state.writeCharId = WRITE_UUID;
+    if (!state.notifyCharId) state.notifyCharId = NOTIFY_UUID;
+
+    step('正在订阅通知…');
+    await withTimeout(new Promise((rs, rj) => {
+      uni.notifyBLECharacteristicValue({
+        deviceId,
+        serviceId: state.notifyServiceId,
+        characteristicId: state.notifyCharId,
+        state: true,
+        success: rs,
+        fail: rj,
+      })
+    }), 5000, '订阅通知');
+
+    step('已连接');
+    resolve(state);
+  } catch (e) {
+    reject(e instanceof Error ? e : new Error((e && (e.errMsg || e.message)) || '连接失败'));
+  }
 }
 
 export function connect(deviceId) {
@@ -428,6 +462,7 @@ export async function connectAndBond(deviceId, name) {
       : '需要「附近设备」权限才能连接设备')
   }
   await openAdapter()
+  step('正在配对…');
   if (bondState(deviceId) !== 12) {
     /* Just Works：没有配对码，手机上会弹「配对请求」，用户点「配对/确定」才完成绑定 */
     if (!createBond(deviceId)) {

@@ -48,7 +48,7 @@
 </template>
 
 <script>
-import { state, savedPair, savePair, clearPair, connectByDeviceId, connectSaved, findBondedDevice, scan, connectAndBond, onPacket, offPacket } from '../../utils/ble.js'
+import { state, savedPair, savePair, clearPair, connectByDeviceId, connectSaved, findBondedDevice, scan, connectAndBond, onPacket, offPacket, onProgress } from '../../utils/ble.js'
 import { requestPermissions, blePermissions, openBluetoothSettings } from '../../utils/android-perm.js'
 import { startPush } from '../../utils/push.js'
 
@@ -69,6 +69,8 @@ export default {
     }
   },
   created() {
+    /* 连接过程分步提示（正在配对/连接/发现服务/订阅通知），避免卡住时不知道停在哪 */
+    onProgress(msg => { this.connectMsg = msg })
     this._onPkt = pkt => {
       if (pkt && pkt.type === 0x08 && pkt.payload && pkt.payload[0] === 0) this.onReady()
     }
@@ -76,6 +78,7 @@ export default {
   },
   beforeDestroy() {
     if (this._onPkt) offPacket(this._onPkt)
+    onProgress(null)
   },
   onShow() {
     this.connected = state.connected
