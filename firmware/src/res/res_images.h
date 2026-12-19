@@ -56,6 +56,7 @@ static const res_img_t res_images[] = {
     { "ui_arrow_right", res_ui_ui_arrow_right, 24, 24 },  /* 右箭头 —— 菜单横向滚动提示 */
     { "ui_check", res_ui_ui_check, 24, 24 },  /* 对勾 —— 倒计时已完成 */
     { "bitmap_woodfish", res_bitmap_woodfish, 96, 96 },  /* 木鱼图形（剪影）—— 木鱼卡中央；敲击回弹由固件程序缩放，只要这一张 */
+    { "bitmap_app_icon", res_bitmap_app_icon, 128, 128 },  /* 开机动画图标 —— 由 assets/app/app_icon.png 缩到 128（勿手改） */
 };
 
 #define RES_IMAGE_COUNT (int)(sizeof(res_images) / sizeof(res_images[0]))

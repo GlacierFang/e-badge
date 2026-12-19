@@ -33,16 +33,55 @@ static const ble_uuid128_t UUID_NOTIFY =
     BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
                      0x00, 0x00, 0x62, 0xfe, 0x00, 0x00, 0x00, 0x00);
 
-static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_notify_handle = 0;
 static uint16_t s_write_handle = 0;
 static uint8_t  s_own_addr_type;
-static int  s_connected = 0;
-static int  s_authed = 0;
 static char s_pin[8];
 static int s_current_card = 0;
 static uint32_t s_last_hb = 0;
-static uint32_t s_conn_at = 0;
+
+/* ---------------- 多连接：一条 App + 一条 HID 主机，最多 3 条 ---------------- */
+#define MAX_CONNS 3
+
+typedef struct {
+    int      used;
+    uint16_t handle;
+    int      is_app;      /* 订阅了 fe62 或发过 AUTH —— 这是 App 那条 */
+    int      authed;      /* App 连接已通过配对码 */
+    int      hid_sub;     /* 本连接订阅了 HID 报告（系统 HID 主机那条） */
+    uint32_t at;          /* 建立连接的时刻（ms） */
+} bconn_t;
+
+static bconn_t s_conns[MAX_CONNS];
+static uint16_t s_app_conn = BLE_HS_CONN_HANDLE_NONE;
+
+static bconn_t *conn_find(uint16_t h)
+{
+    for (int i = 0; i < MAX_CONNS; i++) {
+        if (s_conns[i].used && s_conns[i].handle == h) return &s_conns[i];
+    }
+    return NULL;
+}
+
+static bconn_t *conn_alloc(uint16_t h)
+{
+    for (int i = 0; i < MAX_CONNS; i++) {
+        if (!s_conns[i].used) {
+            memset(&s_conns[i], 0, sizeof(s_conns[i]));
+            s_conns[i].used = 1;
+            s_conns[i].handle = h;
+            s_conns[i].at = (uint32_t)(esp_timer_get_time() / 1000);
+            return &s_conns[i];
+        }
+    }
+    return NULL;
+}
+
+static bconn_t *app_conn(void)
+{
+    if (s_app_conn == BLE_HS_CONN_HANDLE_NONE) return NULL;
+    return conn_find(s_app_conn);
+}
 
 static void load_pin(void)
 {
@@ -66,13 +105,50 @@ static void load_pin(void)
     ESP_LOGI(TAG, "配对码 %s", s_pin);
 }
 
+/* ---------------- 发送 ---------------- */
+static uint16_t s_tx_seq = 0;
+
+/* ATT 单包上限：协商 MTU 512 -> 负载 509 - 协议头 7 = 502 */
+#define BLE_MAX_PAYLOAD 490
+
+int ble_send_to(uint16_t conn, uint8_t type, const uint8_t *payload, int len)
+{
+    if (conn == BLE_HS_CONN_HANDLE_NONE || !s_notify_handle) return -1;
+    if (len > BLE_MAX_PAYLOAD) {
+        ESP_LOGW(TAG, "负载 %d 超过单包上限 %d，丢弃", len, BLE_MAX_PAYLOAD);
+        return -1;
+    }
+    uint8_t buf[PROTO_HDR_LEN + PROTO_MAX_PAYLOAD];
+    int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
+    if (n < 0) return -1;
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, (uint16_t)n);
+    if (!om) return -1;
+    int rc = ble_gatts_notify_custom(conn, s_notify_handle, om);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "notify conn=%u 失败 rc=%d", conn, rc);
+        return -1;
+    }
+    return n;
+}
+
+int ble_send(uint8_t type, const uint8_t *payload, int len)
+{
+    if (s_app_conn == BLE_HS_CONN_HANDLE_NONE) return -1;
+    return ble_send_to(s_app_conn, type, payload, len);
+}
+
 /* ---------------- GATT 访问回调 ---------------- */
-/* 签名照 IDF 的 bleprph 示例：ble_gatt_access_ctxt + ctxt->om（os_mbuf） */
 static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
                          struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
-    (void)conn_handle; (void)attr_handle; (void)arg;
+    (void)attr_handle; (void)arg;
     if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return 0;
+
+    bconn_t *c = conn_find(conn_handle);
+    if (!c) {
+        ESP_LOGW(TAG, "RX 来自未知连接 %u，忽略", conn_handle);
+        return 0;
+    }
 
     uint8_t buf[512];
     uint16_t len = 0;
@@ -85,10 +161,16 @@ static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
         ESP_LOGW(TAG, "包解析失败 rc=%d len=%d", rc, (int)len);
         return 0;
     }
-    if (!s_authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
+    ESP_LOGI(TAG, "RX conn=%u type=0x%02X len=%d", conn_handle, pkt.type, (int)pkt.len);
+
+    if (pkt.type == PKG_AUTH) {
+        c->is_app = 1;
+        s_app_conn = conn_handle;
+    }
+    if (!c->authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
         uint8_t r = 0x02;              /* 2 = 未认证 */
-        ble_send(PKG_AUTH_RESULT, &r, 1);
-        ESP_LOGW(TAG, "未认证，丢弃 type=0x%02X", pkt.type);
+        ble_send_to(conn_handle, PKG_AUTH_RESULT, &r, 1);
+        ESP_LOGW(TAG, "未认证（conn=%u），丢弃 type=0x%02X", conn_handle, pkt.type);
         return 0;
     }
     ble_on_packet(&pkt);
@@ -133,7 +215,6 @@ static void send_hello(void)
     ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
 }
 
-
 /* 状态快照：App 拿它显示真实数据（当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数） */
 void ble_set_current_card(int card_id)
 {
@@ -162,10 +243,14 @@ static int gap_event(struct ble_gap_event *event, void *arg);
 static void start_adv(void)
 {
     static const char *name = "E-Badge";
+    static const ble_uuid16_t uuids16[1] = { BLE_UUID16_INIT(0x1812) };
     struct ble_hs_adv_fields fields;
     memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_DISC_LTD;
-    /* 注意：之前广播里带 0x1812(HID) 会被手机系统当输入设备抢占连接，导致 App 连不上；先不放 */
+    /* 保留 0x1812（HID 服务 UUID）：系统蓝牙要它才把设备当输入设备（兼容性） */
+    fields.uuids16 = uuids16;
+    fields.num_uuids16 = 1;
+    fields.uuids16_is_complete = 1;
     fields.name = (uint8_t *)name;
     fields.name_len = (uint8_t)strlen(name);
     fields.name_is_complete = 1;
@@ -178,7 +263,8 @@ static void start_adv(void)
     params.conn_mode = BLE_GAP_CONN_MODE_UND;
     params.disc_mode = BLE_GAP_DISC_MODE_GEN;
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL);
-    if (rc != 0) ESP_LOGE(TAG, "adv_start rc=%d", rc);
+    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGE(TAG, "adv_start rc=%d", rc);
+    else ESP_LOGI(TAG, "adv_start rc=%d (0=刚启动 6=EALREADY)", rc);
 }
 
 static int gap_event(struct ble_gap_event *event, void *arg)
@@ -187,38 +273,57 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
-                s_conn_handle = event->connect.conn_handle;
-                s_connected = 1;
-                s_authed = 0;
-                s_conn_at = (uint32_t)(esp_timer_get_time() / 1000);
-                hid_on_connect(s_conn_handle);
-                ESP_LOGI(TAG, "已连接");
+                uint16_t h = event->connect.conn_handle;
+                bconn_t *c = conn_alloc(h);
+                if (!c) {
+                    ESP_LOGW(TAG, "连接 %u 超过上限 %d，断开", h, MAX_CONNS);
+                    ble_gap_terminate(h, 0x13);
+                    return 0;
+                }
+                ESP_LOGI(TAG, "已连接 conn=%u（当前 %d 条）", h,
+                         (int)(s_conns[0].used + s_conns[1].used + s_conns[2].used));
                 start_adv();   /* 连接期间继续广播：随时可见，别等断开才回来 */
             } else {
-                s_connected = 0;
+                ESP_LOGW(TAG, "连接失败 status=%d", event->connect.status);
                 start_adv();
             }
             return 0;
-        case BLE_GAP_EVENT_DISCONNECT:
-            s_connected = 0;
-            s_authed = 0;
-            s_conn_at = 0;
-            s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-            hid_on_disconnect();
-            ESP_LOGI(TAG, "已断开");
+        case BLE_GAP_EVENT_DISCONNECT: {
+            uint16_t h = event->disconnect.conn.conn_handle;
+            bconn_t *c = conn_find(h);
+            if (c) {
+                ESP_LOGI(TAG, "已断开 conn=%u reason=0x%02X is_app=%d authed=%d hid=%d",
+                         h, event->disconnect.reason, c->is_app, c->authed, c->hid_sub);
+                if (s_app_conn == h) s_app_conn = BLE_HS_CONN_HANDLE_NONE;
+                memset(c, 0, sizeof(*c));
+            } else {
+                ESP_LOGI(TAG, "已断开 conn=%u（未知）", h);
+            }
+            hid_on_disconnect(h);
             start_adv();
             return 0;
-        case BLE_GAP_EVENT_SUBSCRIBE:
-            if (event->subscribe.attr_handle == s_notify_handle) {
-                ESP_LOGI(TAG, "App 已订阅通知 handle=%d", s_notify_handle);
+        }
+        case BLE_GAP_EVENT_SUBSCRIBE: {
+            uint16_t h = event->subscribe.conn_handle;
+            uint16_t ah = event->subscribe.attr_handle;
+            bconn_t *c = conn_find(h);
+            ESP_LOGI(TAG, "订阅 conn=%u attr=%u cur_notify=%d", h, ah, event->subscribe.cur_notify);
+            if (c && ah == s_notify_handle) {
+                c->is_app = 1;
+                s_app_conn = h;
+                ESP_LOGI(TAG, "App(conn=%u) 订阅了通知", h);
                 send_hello();
+            } else if (hid_on_subscribe(h, ah)) {
+                if (c) c->hid_sub = 1;
+                ESP_LOGI(TAG, "conn=%u 订阅了 HID 报告", h);
             }
-            hid_on_subscribe(event->subscribe.attr_handle);
             return 0;
+        }
         case BLE_GAP_EVENT_MTU:
-            ESP_LOGI(TAG, "MTU = %d", event->mtu.value);
+            ESP_LOGI(TAG, "MTU conn=%u value=%d", event->mtu.conn_handle, event->mtu.value);
             return 0;
         case BLE_GAP_EVENT_ADV_COMPLETE:
+            ESP_LOGI(TAG, "ADV_COMPLETE reason=%d，重开广播", event->adv_complete.reason);
             start_adv();
             return 0;
         default:
@@ -232,7 +337,7 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "ensure_addr rc=%d", rc); return; }
     rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
     if (rc != 0) { ESP_LOGE(TAG, "infer_auto rc=%d", rc); return; }
-    /* 首选 MTU 拉大：App 请求 512 时直接接受（状态快照/图片分包都超过默认 20 字节） */
+    /* 首选 MTU 拉大：App 请求 512 时直接接受 */
     ble_att_set_preferred_mtu(512);
     /* GAP / GATT 基本服务（0x1800 / 0x1801）—— 对照 IDF bleprph 示例 */
     ble_svc_gap_init();
@@ -247,6 +352,7 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "hid count_cfg rc=%d", rc); return; }
     rc = ble_gatts_add_svcs(hid);
     if (rc != 0) { ESP_LOGE(TAG, "hid add_svcs rc=%d", rc); return; }
+    ESP_LOGI(TAG, "GATT 就绪，开始广播");
     start_adv();
 }
 
@@ -266,7 +372,7 @@ void ble_init(void)
 
     ble_hs_cfg.sync_cb = ble_on_sync;
     ble_hs_cfg.reset_cb = NULL;
-    /* 链路加密：Just Works 绑定（SC），应用层再用 6 位码确认"谁能操作" */
+    /* 链路加密：Just Works 绑定（SC）；应用层再用 6 位码确认"谁能操作" */
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
@@ -278,47 +384,43 @@ void ble_init(void)
     nimble_port_freertos_init(ble_host_task);
 }
 
-/* ---------------- 发送 ---------------- */
-static uint16_t s_tx_seq = 0;
-
-/* ATT 单包上限：协商 MTU 512 -> 负载 509 - 协议头 7 = 502 */
-#define BLE_MAX_PAYLOAD 490
-
-int ble_send(uint8_t type, const uint8_t *payload, int len)
+/* ---------------- 对外状态 ---------------- */
+int ble_connected(void)
 {
-    if (!s_connected || !s_notify_handle) return -1;
-    if (len > BLE_MAX_PAYLOAD) {
-        ESP_LOGW(TAG, "负载 %d 超过单包上限 %d，丢弃", len, BLE_MAX_PAYLOAD);
-        return -1;
-    }
-    uint8_t buf[PROTO_HDR_LEN + PROTO_MAX_PAYLOAD];
-    int n = proto_encode(type, payload, len, s_tx_seq++, buf, sizeof(buf));
-    if (n < 0) return -1;
-    struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, (uint16_t)n);
-    if (!om) return -1;
-    int rc = ble_gatts_notify_custom(s_conn_handle, s_notify_handle, om);
-    if (rc != 0) {
-        ESP_LOGW(TAG, "notify 失败 rc=%d", rc);
-        return -1;
-    }
-    return n;
+    return app_conn() != NULL;
 }
 
-int ble_connected(void) { return s_connected; }
-int ble_authed(void) { return s_authed; }
-void ble_set_authed(int on) { s_authed = on ? 1 : 0; if (on) s_conn_at = 0; }
+int ble_authed(void)
+{
+    bconn_t *c = app_conn();
+    return c != NULL && c->authed;
+}
+
+void ble_set_authed(int on)
+{
+    bconn_t *c = app_conn();
+    if (c) c->authed = on ? 1 : 0;
+}
+
 const char *ble_pin(void) { return s_pin; }
 
 void ble_tick(uint32_t now_ms)
 {
-    if (!s_connected) return;
-    /* 连着但 60 秒都没认证过：这条连接不是我们的 App（可能是系统蓝牙），踢掉重开广播 */
-    if (!s_authed && s_conn_at && (now_ms - s_conn_at) > 60000) {
-        ESP_LOGW(TAG, "未认证连接超时 60s，断开");
-        s_conn_at = 0;
-        ble_gap_terminate(s_conn_handle, 0x13);   /* Remote User Terminated Connection */
-        return;
+    /* 超时清理：App 连接连上但 60 秒不认证 → 踢掉；不明连接（既不是 App 也没订 HID）120 秒踢掉 */
+    for (int i = 0; i < MAX_CONNS; i++) {
+        bconn_t *c = &s_conns[i];
+        if (!c->used) continue;
+        if (c->is_app && !c->authed && now_ms - c->at > 60000) {
+            ESP_LOGW(TAG, "App 连接 conn=%u 未认证超过 60s，断开", c->handle);
+            ble_gap_terminate(c->handle, 0x13);
+        } else if (!c->is_app && !c->hid_sub && now_ms - c->at > 120000) {
+            ESP_LOGW(TAG, "不明连接 conn=%u 120s 没订阅任何东西，断开", c->handle);
+            ble_gap_terminate(c->handle, 0x13);
+        }
     }
+
+    bconn_t *ac = app_conn();
+    if (!ac || !ac->authed) return;
     if (now_ms - s_last_hb < 5000) return;
     s_last_hb = now_ms;
     uint8_t hb[3] = { 87, 200, 0 };

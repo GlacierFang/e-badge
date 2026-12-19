@@ -34,7 +34,7 @@ static uint8_t HID_REPORT_MAP[] = {
 static const uint16_t HID_USAGE[HID_KEY_COUNT] = { 0xE9, 0xEA, 0xB5, 0xB6, 0x1B };
 
 static uint16_t s_report_handle = 0;
-static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static uint16_t s_hid_conn = BLE_HS_CONN_HANDLE_NONE;   /* 系统 HID 主机那条连接 */
 static int      s_subscribed = 0;
 static uint32_t s_release_at = 0;
 
@@ -43,23 +43,21 @@ int hid_ready(void)
     return s_subscribed;
 }
 
-void hid_on_connect(uint16_t conn_handle)
+void hid_on_disconnect(uint16_t conn_handle)
 {
-    s_conn_handle = conn_handle;
-    s_subscribed = 0;
+    if (conn_handle == s_hid_conn || conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+        s_hid_conn = BLE_HS_CONN_HANDLE_NONE;
+        s_subscribed = 0;
+    }
 }
 
-void hid_on_disconnect(void)
+int hid_on_subscribe(uint16_t conn_handle, uint16_t attr_handle)
 {
-    s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-    s_subscribed = 0;
-}
-
-void hid_on_subscribe(uint16_t attr_handle)
-{
-    if (attr_handle != s_report_handle) return;   /* 不是 HID 报告的 CCCD，忽略 */
+    if (attr_handle != s_report_handle) return 0;   /* 不是 HID 报告，忽略 */
+    s_hid_conn = conn_handle;
     s_subscribed = 1;
-    ESP_LOGI(TAG, "App 已订阅 HID 报告 handle=%d", attr_handle);
+    ESP_LOGI(TAG, "conn=%u 订阅了 HID 报告", conn_handle);
+    return 1;
 }
 
 static int send_report(uint16_t usage)
@@ -67,7 +65,8 @@ static int send_report(uint16_t usage)
     uint8_t report[3] = { 0x01, (uint8_t)(usage & 0xFF), (uint8_t)(usage >> 8) };
     struct os_mbuf *om = ble_hs_mbuf_from_flat(report, sizeof(report));
     if (!om) return -1;
-    int rc = ble_gatts_notify_custom(s_conn_handle, s_report_handle, om);
+    if (s_hid_conn == BLE_HS_CONN_HANDLE_NONE) return -1;
+    int rc = ble_gatts_notify_custom(s_hid_conn, s_report_handle, om);
     if (rc != 0) {
         ESP_LOGW(TAG, "HID 报告发送失败 rc=%d", rc);
         return -1;

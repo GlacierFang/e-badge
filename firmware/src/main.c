@@ -17,6 +17,7 @@
 #include "hal/board.h"
 #include "hal/gc9a01.h"
 #include "ui/input.h"
+#include "ui/boot_anim.h"
 #include "wifi/wifi.h"
 #include "store/photo_store.h"
 
@@ -82,6 +83,9 @@ void app_main(void)
     ble_init();
     wifi_init();
     photo_store_init();
+
+    /* 冷启动开机动画（约 3 秒，任意按键可跳过） */
+    boot_anim_run();
 
     s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
 

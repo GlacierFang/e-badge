@@ -18,11 +18,12 @@ void ble_init(void);
 void ble_set_authed(int on);
 int  ble_connected(void);
 int  ble_authed(void);
-void ble_set_authed(int on);
 const char *ble_pin(void);
 
-/* 发一个包给 App */
+/* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */
 int ble_send(uint8_t type, const uint8_t *payload, int len);
+/* 发到指定连接（内部用：未认证拒绝、hello 等） */
+int ble_send_to(uint16_t conn, uint8_t type, const uint8_t *payload, int len);
 
 /* 周期任务：心跳等 */
 void ble_tick(uint32_t now_ms);

@@ -28,9 +28,9 @@ int  hid_send_key(hid_key_t key);
 int  hid_ready(void);
 /* 主循环里调用：定时补发松开报告 */
 void hid_tick(uint32_t now_ms);
-void hid_on_connect(uint16_t conn_handle);
-void hid_on_disconnect(void);
-void hid_on_subscribe(uint16_t attr_handle);
+void hid_on_disconnect(uint16_t conn_handle);
+/* 返回 1 表示这个 attr 是 HID 报告（已记录该连接为 HID 主机） */
+int  hid_on_subscribe(uint16_t conn_handle, uint16_t attr_handle);
 const struct ble_gatt_svc_def *hid_services(void);
 
 #endif /* HID_H */
