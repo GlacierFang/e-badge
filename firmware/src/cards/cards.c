@@ -66,6 +66,7 @@ static const char *weather_asset(int code)
 
 /* ---------------- 0 图库 ---------------- */
 static int s_gallery_drawn = -1;   /* 帧缓冲里当前放着哪张照片；-1=没有缓存 */
+static int s_qr_drawn = 0;          /* 二维码帧缓冲已画好 */
 
 static void gallery_render(void)
 {
