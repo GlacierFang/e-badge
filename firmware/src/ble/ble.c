@@ -45,6 +45,7 @@ static int s_current_card = 0;
 static uint32_t s_pin_num = 0;
 static int s_paired = 0;
 static int s_pairing_show = 0;
+static uint16_t s_sec_conn = BLE_HS_CONN_HANDLE_NONE;  /* 待发起安全请求的连接 */
 static uint32_t s_last_hb = 0;
 
 /* ---------------- 多连接：一条 App + 一条 HID 主机，最多 3 条 ---------------- */
@@ -278,6 +279,7 @@ static void start_adv(void)
 static int gap_event(struct ble_gap_event *event, void *arg)
 {
     (void)arg;
+    ESP_LOGI(TAG, "GAP event=%d", event->type);
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
@@ -291,8 +293,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 ESP_LOGI(TAG, "已连接 conn=%u（当前 %d 条）", h,
                          (int)(s_conns[0].used + s_conns[1].used + s_conns[2].used));
                 start_adv();   /* 连接期间继续广播：随时可见，别等断开才回来 */
-                int src = ble_gap_security_initiate(h);
-                ESP_LOGI(TAG, "security_initiate conn=%u rc=%d", h, src);
+                s_sec_conn = h;   /* 安全请求放到 ble_tick 里发（不在 GAP 回调里调 NimBLE API） */
             } else {
                 ESP_LOGW(TAG, "连接失败 status=%d", event->connect.status);
                 start_adv();
@@ -479,6 +480,14 @@ const char *ble_pin(void) { return s_pin; }
 
 void ble_tick(uint32_t now_ms)
 {
+    if (s_sec_conn != BLE_HS_CONN_HANDLE_NONE) {
+        uint16_t h = s_sec_conn;
+        s_sec_conn = BLE_HS_CONN_HANDLE_NONE;
+        if (conn_find(h)) {
+            int rc = ble_gap_security_initiate(h);
+            ESP_LOGI(TAG, "security_initiate conn=%u rc=%d", h, rc);
+        }
+    }
     /* 超时清理：App 连接连上但 60 秒不认证 → 踢掉；不明连接（既不是 App 也没订 HID）120 秒踢掉 */
     for (int i = 0; i < MAX_CONNS; i++) {
         bconn_t *c = &s_conns[i];

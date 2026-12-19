@@ -2,8 +2,8 @@
     "name" : "小徽章",
     "appid" : "__UNI__308A33F",
     "description" : "电子吧唧 E-Badge 遥控端",
-    "versionName" : "1.0.0",
-    "versionCode" : 100,
+    "versionName" : "1.0.1",
+    "versionCode" : 101,
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
