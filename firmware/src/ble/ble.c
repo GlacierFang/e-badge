@@ -170,10 +170,6 @@ static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
         ble_on_packet(&pkt);
         return 0;
     }
-    if (!c->enc) {
-        ESP_LOGW(TAG, "未加密（conn=%u，还没系统蓝牙配对），丢弃 type=0x%02X", conn_handle, pkt.type);
-        return 0;
-    }
     ble_on_packet(&pkt);
     return 0;
 }
@@ -405,14 +401,10 @@ void ble_tick(uint32_t now_ms)
     for (int i = 0; i < MAX_CONNS; i++) {
         bconn_t *c = &s_conns[i];
         if (!c->used) continue;
-        if (!c->enc && now_ms - c->at > 120000) {
-            ESP_LOGW(TAG, "conn=%u 120s 内没完成配对（未加密），断开", c->handle);
-            ble_gap_terminate(c->handle, 0x13);
-        }
     }
 
     bconn_t *ac = app_conn();
-    if (!ac || !ac->enc) return;
+    if (!ac) return;
     if (now_ms - s_last_hb < 5000) return;
     s_last_hb = now_ms;
     uint8_t hb[3] = { 87, 200, 0 };

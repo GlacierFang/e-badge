@@ -1,4 +1,4 @@
-/* 卡片框架 —— 9 张卡 + 功能选择菜单
+/* 卡片框架 —— 10 张卡 + 功能选择菜单
  *
  * 每张卡一个模块，统一接口（见 08-交互与卡片菜单.md）：
  *   render  整屏绘制
@@ -15,8 +15,8 @@
 
 #include <stdint.h>
 
-#define CARD_COUNT 9
-#define CARD_MENU  9          /* 菜单不是卡，是覆盖层 */
+#define CARD_COUNT 10
+#define CARD_MENU  10          /* 菜单不是卡，是覆盖层 */
 
 typedef struct {
     void (*render)(void);

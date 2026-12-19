@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "nvs_flash.h"
 #include <esp_timer.h>
 #include <math.h>
 #include <stdio.h>
@@ -412,6 +413,38 @@ static void calendar_render(void)
 }
 
 
+/* ---------------- 9 重置设备（恢复出厂：清配置 + 重启） ---------------- */
+static uint32_t s_reset_until = 0;
+static void clear_dev_render(void)
+{
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    int armed = (s_reset_until && (int32_t)(s_reset_until - now) > 0);
+    gfx_draw_res("ui_check", 96, 70, 2);
+    if (!armed) {
+        gfx_text_cjk_center(130, "重置设备", gfx_pal_fg());
+        gfx_text_cjk_center(160, "单击继续", gfx_pal_muted());
+    } else {
+        gfx_text_cjk_center(130, "再点一次确认重置", gfx_pal_accent());
+        gfx_text_cjk_center(160, "双击取消", gfx_pal_muted());
+    }
+}
+static void clear_dev_click(void)
+{
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    if (!(s_reset_until && (int32_t)(s_reset_until - now) > 0)) {
+        s_reset_until = now + 6000;      /* 6 秒内再点一次才执行 */
+        return;
+    }
+    s_reset_until = 0;
+    ESP_ERROR_CHECK(nvs_flash_erase());  /* 清掉所有配置（图片在 FAT 分区，不受影响） */
+    gfx_clear(COL_BG);
+    gfx_text_cjk_center(104, "已重置", gfx_pal_fg());
+    gfx_text_cjk_center(134, "重启中…", gfx_pal_muted());
+    gfx_flush();
+    vTaskDelay(pdMS_TO_TICKS(900));
+    esp_restart();
+}
+
 /* ---------------- 卡片表 ---------------- */
 
 const card_t g_cards[CARD_COUNT] = {
@@ -424,13 +457,14 @@ const card_t g_cards[CARD_COUNT] = {
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
+    { clear_dev_render, NULL,    clear_dev_click, NULL, NULL },
 };
 
 /* ---------------- 菜单（覆盖层） ---------------- */
 static int s_menu_open = 0;
 static const char *menu_labels[CARD_COUNT] = {
     "图库", "时钟", "天气月相", "二维码", "木鱼",
-    "转盘", "氛围灯", "倒计时", "日历",
+    "转盘", "氛围灯", "倒计时", "日历", "重置设备",
 };
 
 void menu_open(void) { s_menu_open = 1; }
@@ -451,7 +485,7 @@ void menu_render(int sel, int count)
     int xs[3] = { 16, 96, 176 };
     const char *icons[CARD_COUNT] = {
         "card_gallery", "card_clock", "card_weather", "card_qr", "card_woodfish",
-        "card_wheel", "card_lamp", "card_timer", "card_calendar",
+        "card_wheel", "card_lamp", "card_timer", "card_calendar", "ui_check",
     };
     for (int k = 0; k < 3; k++) {
         int id = idx[k];

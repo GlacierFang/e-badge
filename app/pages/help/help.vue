@@ -22,7 +22,7 @@
     </view>
 
     <view class="card">
-      <text class="t-title">9 张卡怎么用（按菜单顺序）</text>
+      <text class="t-title">10 张卡怎么用（按菜单顺序）</text>
       <view v-for="(c, i) in cards" :key="i" class="crow">
         <text class="cname">{{ c.name }}</text>
         <text class="cdesc">{{ c.desc }}</text>
@@ -85,6 +85,7 @@ export default {
         { name: '氛围灯', desc: '单击换效果；双击回菜单' },
         { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },
+        { name: '重置设备', desc: '单击 → 6 秒内再点一次确认；清空配置并重启（图库保留）' },
       ],
     }
   },

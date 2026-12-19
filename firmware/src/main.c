@@ -21,6 +21,7 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -58,6 +59,15 @@ void ui_set_card(int card_id)
 
 void app_main(void)
 {
+    /* NVS 必须最先初始化：PHY 校准数据、NimBLE 存储、设备配置都在里面 */
+    esp_err_t nvs_err = nvs_flash_init();
+    if (nvs_err == ESP_ERR_NVS_NO_FREE_PAGES || nvs_err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ESP_ERROR_CHECK(nvs_flash_init());
+    } else {
+        ESP_ERROR_CHECK(nvs_err);
+    }
+
     /* 时区必须开机就设：App 推的是 unix 时间，本地显示要按 CST-8 换算（否则差 8 小时） */
     setenv("TZ", "CST-8", 1);
     tzset();
