@@ -4,6 +4,9 @@
 #include "store/photo_store.h"
 
 #include "esp_log.h"
+
+/* Gemini 建议（2026-12-19 实验）：显式初始化绑定密钥存储 */
+extern int ble_store_config_init(void);
 #include "esp_timer.h"
 #include "esp_random.h"
 #include "host/ble_att.h"
@@ -511,6 +514,7 @@ void ble_init(void)
     ESP_ERROR_CHECK(nimble_port_init());
 
     ble_hs_cfg.sync_cb = ble_on_sync;
+    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
     ble_hs_cfg.reset_cb = NULL;
     /* 链路加密：Just Works 绑定（SC）；应用层再用 6 位码确认"谁能操作" */
     ble_hs_cfg.sm_bonding = 1;
@@ -522,6 +526,7 @@ void ble_init(void)
     ble_hs_cfg.sm_sc = 1;
 
     ble_svc_gap_device_name_set("E-Badge");
+    ble_store_config_init();   /* 实验：显式初始化 store */
     nimble_port_freertos_init(ble_host_task);
 }
 
