@@ -5,7 +5,6 @@
 #include "ble/proto.h"
 #include "cards/cards.h"
 #include "store/photo_store.h"
-#include "wifi/wifi.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -178,28 +177,6 @@ void ble_on_packet(const proto_pkt_t *pkt)
                     g_state.timer_left = sec;
                     g_state.timer_running = 0;
                     ESP_LOGI(TAG, "倒计时设为 %d 秒", sec);
-                }
-            }
-            break;
-        }
-        case PKG_SET_WIFI: {
-            memcpy(json, pkt->payload, (size_t)len);
-            json[len] = 0;
-            char ssid[64], pwd[64];
-            if (json_str(json, "ssid", ssid, sizeof(ssid)) >= 0) {
-                json_str(json, "pwd", pwd, sizeof(pwd));
-                nvs_handle_t h;
-                if (nvs_open("ebadge", NVS_READWRITE, &h) == ESP_OK) {
-                    nvs_set_str(h, "ssid", ssid);
-                    nvs_set_str(h, "pwd", pwd);
-                    int v;
-                    if (json_int(json, "lat", &v)) nvs_set_i32(h, "lat", v);
-                    if (json_int(json, "lon", &v)) nvs_set_i32(h, "lon", v);
-                    if (json_int(json, "refreshSec", &v) && v > 0) nvs_set_i32(h, "refresh", v);
-                    nvs_commit(h);
-                    nvs_close(h);
-                    ESP_LOGI(TAG, "Wi-Fi 已保存");
-                    wifi_apply();
                 }
             }
             break;

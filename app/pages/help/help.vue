@@ -63,13 +63,6 @@
       <text class="t-sub">· 双击或超过 6 秒 = 取消。清除后设备回到未绑定状态。</text>
     </view>
 
-    <view class="card">
-      <text class="t-title">Wi-Fi 配网（可选）</text>
-      <text class="t-sub">· 手机不在身边 / 蓝牙没连时，设备可以自己连 Wi-Fi 取天气和 NTP 对时。</text>
-      <text class="t-sub">· App「设置」→ 扫一扫附近的 Wi-Fi（或「用手机当前网络」）→ 输密码 → 保存并下发。</text>
-      <text class="t-sub">· 下发后 App 会显示设备状态：连接中 / 已连上 / 连接失败（原因）。</text>
-      <text class="t-tiny">ESP32-C3 只支持 2.4GHz；扫描要求：手机 Wi-Fi 开关已打开 + 「位置信息」权限 + 系统定位开关已开。扫不到就手动填 SSID。有蓝牙时优先用蓝牙推的数据，Wi-Fi 只是兜底。</text>
-    </view>
 
     <view class="card">
       <text class="t-title">常见问题</text>

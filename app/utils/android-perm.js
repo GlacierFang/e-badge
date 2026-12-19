@@ -45,13 +45,6 @@ export function blePermissions() {
 }
 
 /* Wi-Fi 扫描权限：13+ 要 NEARBY_WIFI_DEVICES；各版本都要定位（精确+粗略） */
-export function wifiPermissions() {
-  const rel = androidRelease()
-  const list = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION']
-  if (rel >= 13) list.unshift('android.permission.NEARBY_WIFI_DEVICES')
-  return list
-}
-
 /* 请求一批权限（只对没授予的弹窗）。
  * resolve: { granted: [], deniedPresent: [], deniedAlways: [] }
  */

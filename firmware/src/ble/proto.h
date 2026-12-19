@@ -21,8 +21,6 @@
 #define PKG_HEARTBEAT     0x03
 #define PKG_IMG_PROGRESS  0x04
 #define PKG_BUTTON        0x05
-#define PKG_NET_STATUS    0x06
-#define PKG_WIFI_CRED     0x07
 #define PKG_AUTH_RESULT   0x08
 #define PKG_STATE         0x09
 
@@ -32,7 +30,6 @@
 #define PKG_SET_CARDS_MASK 0x14
 #define PKG_SET_IMG_META  0x16
 #define PKG_IMG_CHUNK     0x17
-#define PKG_SET_WIFI      0x18
 #define PKG_PING          0x19
 #define PKG_AUTH          0x1A
 #define PKG_SET_LAMP      0x1B

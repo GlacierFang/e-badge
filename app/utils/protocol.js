@@ -25,7 +25,6 @@ export const PKG = {
   SET_CARDS_MASK: 0x14,
   SET_IMG_META: 0x16,
   IMG_CHUNK: 0x17,
-  SET_WIFI: 0x18,
   PING: 0x19,
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
@@ -151,10 +150,6 @@ export function setGalleryInterval(intervalSec) {
   p[1] = 0x07
   p.set(u16(intervalSec), 2)
   return encode(PKG.SET_CARDS_MASK, p)
-}
-
-export function setWifi(cfg) {
-  return encode(PKG.SET_WIFI, utf8Encode(JSON.stringify(cfg)))
 }
 
 export function ping() {

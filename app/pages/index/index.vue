@@ -8,15 +8,13 @@
           <text>{{ connected ? (deviceName || 'E-Badge') : '未连接' }}</text>
         </view>
         <view class="row muted">
-          <text v-if="battery >= 0">电量 {{ battery }}%</text>
-          <text v-if="freeKb">剩余 {{ freeKb }}KB</text>
           <text class="help" @click="openHelp">使用说明</text>
         </view>
       </view>
     </view>
 
     <view class="card tip">
-      <text class="muted">这个 App 只用来配置设备和给设备送数据（时间/天气/图片/设置）。卡片切换、按键操作都在设备上完成。</text>
+      <text class="muted">这个 App 只负责连接设备和给设备送数据（图片/二维码/氛围灯/时间/天气）。卡片切换、按键操作都在设备上完成。</text>
     </view>
 
     <!-- 未连接：搜索 → 点设备 → App 发起系统配对（弹输入配对码框）→ 连接 -->
@@ -57,8 +55,6 @@ export default {
     return {
       connected: false,
       deviceName: '',
-      battery: -1,
-      freeKb: 0,
       trying: false,
       autoBusy: false,
       scanning: false,
@@ -83,8 +79,6 @@ export default {
   onShow() {
     this.connected = state.connected
     this.deviceName = state.deviceName
-    this.battery = state.battery
-    this.freeKb = state.freeKb
     if (!this.connected && !this.autoBusy) this.tryAutoConnect()
   },
   methods: {

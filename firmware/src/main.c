@@ -17,7 +17,6 @@
 #include "hal/gc9a01.h"
 #include "ui/input.h"
 #include "ui/boot_anim.h"
-#include "wifi/wifi.h"
 #include "store/photo_store.h"
 
 #include "esp_log.h"
@@ -68,7 +67,7 @@ static void draw_wait_pairing(void)
 
 void app_main(void)
 {
-    /* 时区必须开机就设：蓝牙对时路径不经过 wifi（否则 localtime 是 UTC，差 8 小时） */
+    /* 时区必须开机就设：App 推的是 unix 时间，本地显示要按 CST-8 换算（否则差 8 小时） */
     setenv("TZ", "CST-8", 1);
     tzset();
 
@@ -79,7 +78,6 @@ void app_main(void)
     app_init();
     input_init();
     ble_init();
-    wifi_init();
     photo_store_init();
     /* 没有照片时默认落时钟卡（不落在空图库那张占位页上） */
     if (photo_count() <= 0) { s_card = 1; ble_set_current_card(s_card); }
@@ -156,7 +154,6 @@ void app_main(void)
         /* ---- 定时推进 ---- */
         if (!menu_is_open()) cards_tick(now);   /* 菜单打开时冻结卡片动画（防止菜单下面还在动） */
         ble_tick(now);
-        wifi_tick(now);
 
         /* ---- 渲染（10fps，省电） ---- */
         if (now - s_last_render >= 100) {
