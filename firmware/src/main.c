@@ -56,15 +56,6 @@ void ui_set_card(int card_id)
     ESP_LOGI(TAG, "切到卡 %d", card_id);
 }
 
-/* 未配对：整屏「等待蓝牙配对」页（不允许进菜单） */
-static void draw_wait_pairing(void)
-{
-    gfx_draw_res("ui_bluetooth", 96, 62, 2);      /* 24x24 -> 48x48 */
-    gfx_text_cjk_center(130, "等待蓝牙配对", gfx_pal_fg());
-    gfx_text_cjk_center(160, "打开小徽章 App", gfx_pal_muted());
-    gfx_text_cjk_center(184, "搜索设备连接", gfx_pal_muted());
-}
-
 void app_main(void)
 {
     /* 时区必须开机就设：App 推的是 unix 时间，本地显示要按 CST-8 换算（否则差 8 小时） */
@@ -107,7 +98,6 @@ void app_main(void)
 
             switch (ev) {
                 case EV_LONG:
-                    if (!ble_is_paired()) { lcd_sleep(); s_screen_off = 1; break; }   /* 未配对只允许熄屏/唤醒 */
                     if (menu_is_open()) {
                         exit_menu(s_menu_sel);   /* 菜单里长按 = 确认进入 */
                     } else if (g_cards[s_card].longp) {
@@ -118,7 +108,6 @@ void app_main(void)
                     }
                     break;
                 case EV_CLICK:
-                    if (!ble_is_paired()) break;      /* 未配对：不允许进菜单 */
                     if (menu_is_open()) {
                         s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
                     } else if (g_cards[s_card].click) {
@@ -128,7 +117,6 @@ void app_main(void)
                     }
                     break;
                 case EV_DOUBLE:
-                    if (!ble_is_paired()) break;
                     if (menu_is_open()) {
                         s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
                     } else if (g_cards[s_card].dbl) {
@@ -159,10 +147,7 @@ void app_main(void)
         if (now - s_last_render >= 100) {
             s_last_render = now;
             if (!s_screen_off) {
-                if (!ble_is_paired()) {
-                    gfx_clear(COL_BG);
-                    draw_wait_pairing();
-                } else if (menu_is_open()) {
+                if (menu_is_open()) {
                     menu_render(s_menu_sel, CARD_COUNT);   /* 菜单整屏覆盖，不再在下面画卡片 */
                 } else {
                     cards_render(s_card);

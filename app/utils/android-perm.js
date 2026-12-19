@@ -97,16 +97,3 @@ export function openAppSettings() {
   // #endif
 }
 
-/* 打开系统蓝牙设置页（用于「忘记旧设备」） */
-export function openBluetoothSettings() {
-  // #ifdef APP-PLUS
-  try {
-    const main = plus.android.runtimeMainActivity()
-    const Intent = plus.android.importClass('android.content.Intent')
-    const Settings = plus.android.importClass('android.provider.Settings')
-    const intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    main.startActivity(intent)
-  } catch (e) { /* 打不开就靠文案提示 */ }
-  // #endif
-}

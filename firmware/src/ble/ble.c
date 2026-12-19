@@ -64,7 +64,6 @@ static uint16_t s_notify_handle = 0;
 static uint16_t s_write_handle = 0;
 static uint8_t  s_own_addr_type;
 static int s_current_card = 0;
-static int s_paired = 0;
 static uint32_t s_last_hb = 0;
 
 /* ---------------- 多连接：一条 App + 一条 HID 主机，最多 3 条 ---------------- */
@@ -107,18 +106,6 @@ static bconn_t *app_conn(void)
 {
     if (s_app_conn == BLE_HS_CONN_HANDLE_NONE) return NULL;
     return conn_find(s_app_conn);
-}
-
-static void load_paired(void)
-{
-    esp_err_t err = nvs_flash_init();
-    if (err != ESP_OK) return;
-    nvs_handle_t h;
-    if (nvs_open("ebadge", NVS_READONLY, &h) != ESP_OK) return;
-    uint8_t pv = 0;
-    if (nvs_get_u8(h, "paired", &pv) == ESP_OK) s_paired = pv ? 1 : 0;
-    nvs_close(h);
-    ESP_LOGI(TAG, "已配对=%d", s_paired);
 }
 
 /* ---------------- 发送 ---------------- */
@@ -206,7 +193,7 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
             {
                 .uuid = &UUID_WRITE.u,
                 .access_cb = gatt_write_cb,
-                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC,  /* 需加密：手机写时自动拿已绑定的 LTK 加密 */
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
                 .val_handle = &s_write_handle,
             },
             {
@@ -344,43 +331,8 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             int st = event->enc_change.status;
             bconn_t *c = conn_find(h);
             ESP_LOGI(TAG, "ENC_CHANGE conn=%u status=%d", h, st);
-            if (st == 0) {
-                if (c) c->enc = 1;
-                if (!s_paired) {
-                    s_paired = 1;
-                    nvs_handle_t nh;
-                    if (nvs_open("ebadge", NVS_READWRITE, &nh) == ESP_OK) {
-                        nvs_set_u8(nh, "paired", 1);
-                        nvs_commit(nh);
-                        nvs_close(nh);
-                    }
-                    ESP_LOGI(TAG, "首次配对成功（已持久化）");
-                } else {
-                    ESP_LOGI(TAG, "配对成功（已配对过，链路加密）");
-                }
-                if (c && c->is_app) {
-                    uint8_t r = 0;
-                    ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
-                }
-            } else {
-                ESP_LOGW(TAG, "加解密失败/取消 status=%d (%s)", st, sm_err_str(st));
-                if (!s_paired) {
-                    /* 未配对状态下遇到加密失败（多半是手机还留着旧绑定）：删掉自己这边残留的绑定，继续广播等重配 */
-                    struct ble_gap_conn_desc d2;
-                    if (ble_gap_conn_find(h, &d2) == 0) ble_store_util_delete_peer(&d2.peer_id_addr);
-                    ESP_LOGI(TAG, "未配对状态遇到加密失败：清理残留绑定");
-                }
-            }
+            if (st == 0 && c) c->enc = 1;
             return 0;
-        }
-        case BLE_GAP_EVENT_REPEAT_PAIRING: {
-            struct ble_gap_conn_desc desc;
-            int rc = ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc);
-            if (rc == 0) {
-                ble_store_util_delete_peer(&desc.peer_id_addr);
-                ESP_LOGW(TAG, "REPEAT_PAIRING：删旧绑定重试");
-            }
-            return BLE_GAP_REPEAT_PAIRING_RETRY;
         }
         case BLE_GAP_EVENT_ADV_COMPLETE:
             ESP_LOGI(TAG, "ADV_COMPLETE reason=%d，重开广播", event->adv_complete.reason);
@@ -413,14 +365,12 @@ static void ble_host_task(void *param)
 
 void ble_init(void)
 {
-    load_paired();
-
     ESP_ERROR_CHECK(nimble_port_init());
 
     ble_hs_cfg.sync_cb = ble_on_sync;
     ble_hs_cfg.reset_cb = NULL;
-    /* 配对：Just Works（无配对码）—— 链路加密 + 绑定，但没有 MITM 确认 */
-    ble_hs_cfg.sm_bonding = 1;
+    /* 不做系统配对、不加密、不绑定：App 直接连、直接写 */
+    ble_hs_cfg.sm_bonding = 0;
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     /* 官方 bleprph 示例：ENC | ID（ID/IRK 必须一起分配，否则部分安卓机型配对会失败） */
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
@@ -447,22 +397,6 @@ int ble_connected(void)
 {
     for (int i = 0; i < MAX_CONNS; i++) if (s_conns[i].used) return 1;
     return 0;
-}
-
-int ble_is_paired(void) { return s_paired; }
-
-/* 清除配对：删光 NimBLE 绑定 + 清 NVS 已配对标记（重启后生效） */
-void ble_clear_bonds(void)
-{
-    ble_store_clear();
-    s_paired = 0;
-    nvs_handle_t h;
-    if (nvs_open("ebadge", NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_u8(h, "paired", 0);
-        nvs_commit(h);
-        nvs_close(h);
-    }
-    ESP_LOGI(TAG, "配对已清除（绑定全删）");
 }
 
 void ble_tick(uint32_t now_ms)

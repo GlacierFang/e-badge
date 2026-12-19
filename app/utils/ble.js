@@ -300,33 +300,6 @@ export function maxChunkPayload() {
   return n > 20 ? Math.min(n, 240) : 13
 }
 
-/* 在系统已绑定的蓝牙设备里找 E-Badge（配对走系统蓝牙，绑定了就不用扫描/按钮） */
-export function findBondedDevice() {
-  // #ifdef APP-PLUS
-  try {
-    const main = plus.android.runtimeMainActivity()
-    const BluetoothAdapter = plus.android.importClass('android.bluetooth.BluetoothAdapter')
-    const adapter = BluetoothAdapter.getDefaultAdapter()
-    if (!adapter) return null
-    plus.android.importClass(adapter)
-    plus.android.importClass('android.bluetooth.BluetoothDevice')
-    plus.android.importClass('java.util.Set')
-    const set = adapter.getBondedDevices()
-    if (!set) return null
-    const it = set.iterator()
-    plus.android.importClass(it)
-    while (it.hasNext()) {
-      const d = it.next()
-      plus.android.importClass(d)
-      const name = d.getName()
-      const addr = d.getAddress()
-      if (name && /E-?Badge/i.test(String(name))) return { deviceId: String(addr), name: String(name) }
-    }
-  } catch (e) { /* 权限没给/API 不可用：返回 null */ }
-  // #endif
-  return null
-}
-
 /* 用已知 deviceId 直连（跳过扫描） */
 export function connectByDeviceId(deviceId, name) {
   return new Promise(async (resolve, reject) => {
@@ -367,7 +340,7 @@ export function connectByDeviceId(deviceId, name) {
   })
 }
 
-/* 记住上一次配对成功的设备与配对码（本机存储，仅本 App 可见） */
+/* 记住上一次连接过的设备（本机存储，仅本 App 可见） */
 const PAIR_KEY = 'ebadge_pair'
 export function savedPair() {
   try { return uni.getStorageSync(PAIR_KEY) || null } catch (e) { return null }
@@ -379,7 +352,7 @@ export function clearPair() {
   try { uni.removeStorageSync(PAIR_KEY) } catch (e) { /* ignore */ }
 }
 
-/* 直接重连上次配对的设备（不扫描）—— 成功后调用方再自动发配对码 */
+/* 直接重连上次连过的设备（不扫描） */
 export function connectSaved() {
   const p = savedPair()
   if (!p || !p.deviceId) return Promise.reject(new Error('没有保存的配对'))
@@ -433,72 +406,5 @@ export function disconnect() {
  * 所以改由 App 调 BluetoothDevice.createBond()：系统弹出 6 位配对码输入框，
  * 用户输入设备屏上显示的码，绑定完成后再建 GATT 连接。
  */
-function androidBondDevice(deviceId) {
-  // #ifdef APP-PLUS
-  try {
-    const BluetoothAdapter = plus.android.importClass('android.bluetooth.BluetoothAdapter')
-    const adapter = BluetoothAdapter.getDefaultAdapter()
-    if (!adapter) return null
-    plus.android.importClass(adapter)
-    const d = adapter.getRemoteDevice(deviceId)
-    if (d) {
-      plus.android.importClass('android.bluetooth.BluetoothDevice')
-      plus.android.importClass(d)
-    }
-    return d
-  } catch (e) { return null }
-  // #endif
-  return null
-}
-
-export function bondState(deviceId) {
-  const d = androidBondDevice(deviceId)
-  if (!d) return -1
-  try { return d.getBondState() } catch (e) { return -1 }
-}
-
-export function createBond(deviceId) {
-  const d = androidBondDevice(deviceId)
-  if (!d) return false
-  try {
-    if (d.getBondState() === 12) return true   /* BOND_BONDED */
-    return !!d.createBond()
-  } catch (e) { return false }
-}
-
-export function waitBond(deviceId, timeoutMs = 30000) {
-  return new Promise(resolve => {
-    const t0 = Date.now()
-    const tick = () => {
-      if (bondState(deviceId) === 12) return resolve(true)
-      if (Date.now() - t0 > timeoutMs) return resolve(false)
-      setTimeout(tick, 500)
-    }
-    tick()
-  })
-}
-
 /* 连接 + 系统配对：App 发起绑定 -> 用户输入屏上 6 位码 -> 绑定完成 -> 建 GATT 连接 */
-export async function connectAndBond(deviceId, name) {
-  const pr = await requestPermissions(blePermissions())
-  if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
-    throw new Error(pr.deniedAlways.length
-      ? '蓝牙权限被永久拒绝：到 系统设置→应用→小徽章→权限 打开「附近设备」'
-      : '需要「附近设备」权限才能连接设备')
-  }
-  await openAdapter()
-  step('正在配对…');
-  if (bondState(deviceId) !== 12) {
-    /* Just Works：没有配对码，手机上会弹「配对请求」，用户点「配对/确定」才完成绑定 */
-    if (!createBond(deviceId)) {
-      throw new Error('无法触发系统配对（手机侧拒绝了绑定请求；当前绑定状态 ' + bondState(deviceId) + '）')
-    }
-    this._pairMsg = '等待你在手机上确认配对…'
-    const ok = await waitBond(deviceId, 30000)
-    if (!ok) {
-      throw new Error('配对未完成：请在手机弹出的「配对请求」里点「配对/确定」，再回来点一次连接（当前绑定状态 ' + bondState(deviceId) + '）')
-    }
-  }
-  return connectByDeviceId(deviceId, name)
-}
 

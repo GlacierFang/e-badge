@@ -15,8 +15,6 @@
 #include "ble/proto.h"
 
 void ble_init(void);
-void ble_clear_bonds(void);   /* 清所有蓝牙绑定 + NVS 配对标记（清除配对卡） */
-int  ble_is_paired(void);   /* 是否已配对（未配对时显示等待配对页） */
 int  ble_connected(void);
 
 /* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */

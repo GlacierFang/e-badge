@@ -16,13 +16,13 @@
     <view class="card">
       <text class="t-title">首次使用</text>
       <text class="t-sub">1. 用 1208YD 开关开机（长按是熄屏，不是断电）。</text>
-      <text class="t-sub">2. App 首页点「搜索设备」，在列表里点 E-Badge 连接（不需要输配对码，直接绑定成功）。</text>
+      <text class="t-sub">2. App 首页点「搜索设备」，在列表里点 E-Badge，连上就能用（没有配对码，也没有绑定）。</text>
       <text class="t-sub">3. 连上后 App 自动推时间和天气；之后每 15 分钟推一次。</text>
       <text class="t-tiny">日常使用不连手机也能跑：时间、天气、图库、所有按键操作都在设备上。</text>
     </view>
 
     <view class="card">
-      <text class="t-title">10 张卡怎么用（按菜单顺序）</text>
+      <text class="t-title">9 张卡怎么用（按菜单顺序）</text>
       <view v-for="(c, i) in cards" :key="i" class="crow">
         <text class="cname">{{ c.name }}</text>
         <text class="cdesc">{{ c.desc }}</text>
@@ -57,19 +57,12 @@
       <text class="t-sub">· 氛围灯：单击换效果（纯色/呼吸/跑马/渐变/彩虹/脉冲）；颜色亮度在 App「卡片」页配置。</text>
     </view>
 
-    <view class="card">
-      <text class="t-title">清除配对</text>
-      <text class="t-sub">· 菜单最后一张卡：单击一次 → 显示「再点一次确认清除」→ 6 秒内再单击一次才会清除并重启。</text>
-      <text class="t-sub">· 双击或超过 6 秒 = 取消。清除后设备回到未绑定状态。</text>
-    </view>
 
 
     <view class="card">
       <text class="t-title">常见问题</text>
       <text class="t-sub">· 中文显示正常吗：显示异常说明固件没刷对版本，重刷最新固件。</text>
       <text class="t-sub">· 连不上：确认手机蓝牙已开、已给「附近设备」权限；把手机蓝牙关开一次再试。</text>
-      <text class="t-sub">· App 提示「绑定已失效」：说明设备端清过配对。到系统蓝牙里忽略/取消保存 E-Badge，再回 App 点「搜索设备」重连。</text>
-      <text class="t-sub">· 想换手机或重新配：到设备菜单里的「清除配对」卡清除，再重新连接。</text>
       <text class="t-sub">· 充电：充电时把 1208YD 开关断开（设备关机），TP4056 才能把电池充满。</text>
       <text class="t-sub">· 屏幕颜色：固件已做反显补偿；如果整屏颜色反了或左右镜像，是屏幕批次差异，联系我调初始化参数。</text>
     </view>
@@ -92,7 +85,6 @@ export default {
         { name: '氛围灯', desc: '单击换效果；双击回菜单' },
         { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },
-        { name: '清除配对', desc: '单击 → 再点一次确认；6 秒内有效；双击取消' },
       ],
     }
   },

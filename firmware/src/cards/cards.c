@@ -412,38 +412,6 @@ static void calendar_render(void)
 }
 
 
-/* ---------------- 9 清除配对（防误触：单击一次进入确认，6 秒内再单击才清） ---------------- */
-static uint32_t s_clear_until = 0;
-static void clearpair_render(void)
-{
-    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-    int armed = (s_clear_until && (int32_t)(s_clear_until - now) > 0);
-    gfx_draw_res("ui_check", 96, 70, 2);
-    if (!armed) {
-        gfx_text_cjk_center(130, "清除配对", gfx_pal_fg());
-        gfx_text_cjk_center(160, "单击继续", gfx_pal_muted());
-    } else {
-        gfx_text_cjk_center(130, "再点一次确认清除", gfx_pal_accent());
-        gfx_text_cjk_center(160, "双击取消", gfx_pal_muted());
-    }
-}
-static void clearpair_click(void)
-{
-    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-    if (!(s_clear_until && (int32_t)(s_clear_until - now) > 0)) {
-        s_clear_until = now + 6000;      /* 6 秒内有效 */
-        return;
-    }
-    s_clear_until = 0;
-    ble_clear_bonds();
-    gfx_clear(gfx_color(0x0A, 0x0C, 0x11));
-    gfx_text_cjk_center(104, "配对已清除", gfx_pal_fg());
-    gfx_text_cjk_center(134, "重启中…", gfx_pal_muted());
-    gfx_flush();
-    vTaskDelay(pdMS_TO_TICKS(900));
-    esp_restart();
-}
-
 /* ---------------- 卡片表 ---------------- */
 
 const card_t g_cards[CARD_COUNT] = {
@@ -456,14 +424,13 @@ const card_t g_cards[CARD_COUNT] = {
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
-    { clearpair_render, NULL,   clearpair_click, NULL, NULL },
 };
 
 /* ---------------- 菜单（覆盖层） ---------------- */
 static int s_menu_open = 0;
 static const char *menu_labels[CARD_COUNT] = {
     "图库", "时钟", "天气月相", "二维码", "木鱼",
-    "转盘", "氛围灯", "倒计时", "日历", "清除配对",
+    "转盘", "氛围灯", "倒计时", "日历",
 };
 
 void menu_open(void) { s_menu_open = 1; }
@@ -484,7 +451,7 @@ void menu_render(int sel, int count)
     int xs[3] = { 16, 96, 176 };
     const char *icons[CARD_COUNT] = {
         "card_gallery", "card_clock", "card_weather", "card_qr", "card_woodfish",
-        "card_wheel", "card_lamp", "card_timer", "card_calendar", "ui_check",
+        "card_wheel", "card_lamp", "card_timer", "card_calendar",
     };
     for (int k = 0; k < 3; k++) {
         int id = idx[k];

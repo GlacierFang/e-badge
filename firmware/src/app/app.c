@@ -48,6 +48,7 @@ void ble_on_packet(const proto_pkt_t *pkt)
     int len = (int)pkt->len;
     if (len > 255) len = 255;
 
+    ESP_LOGI(TAG, "RX 包 type=0x%02X len=%d", pkt->type, (int)len);
     switch (pkt->type) {
         case PKG_PING: {
             uint8_t r = 1;
@@ -67,6 +68,10 @@ void ble_on_packet(const proto_pkt_t *pkt)
         }
         case PKG_SET_WEATHER: {
             memcpy(json, pkt->payload, (size_t)len);
+            if (len >= (int)sizeof(json)) {
+                ESP_LOGW(TAG, "包过长 type=0x%02X len=%d（上限 %d），丢弃", pkt->type, len, (int)sizeof(json));
+                break;
+            }
             json[len] = 0;
             int v;
             if (json_int(json, "temp", &v)) g_state.temp_c = v;
@@ -105,6 +110,10 @@ void ble_on_packet(const proto_pkt_t *pkt)
         }
         case PKG_SET_IMG_META: {
             memcpy(json, pkt->payload, (size_t)len);
+            if (len >= (int)sizeof(json)) {
+                ESP_LOGW(TAG, "包过长 type=0x%02X len=%d（上限 %d），丢弃", pkt->type, len, (int)sizeof(json));
+                break;
+            }
             json[len] = 0;
             char name[32] = {0};
             int size = 0, crc = 0;
@@ -146,6 +155,10 @@ void ble_on_packet(const proto_pkt_t *pkt)
         }
         case PKG_DEL_PHOTO: {
             memcpy(json, pkt->payload, (size_t)len);
+            if (len >= (int)sizeof(json)) {
+                ESP_LOGW(TAG, "包过长 type=0x%02X len=%d（上限 %d），丢弃", pkt->type, len, (int)sizeof(json));
+                break;
+            }
             json[len] = 0;
             char name[32];
             if (json_str(json, "name", name, sizeof(name)) >= 0) {
