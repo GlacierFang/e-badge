@@ -7,6 +7,8 @@
 #include "esp_timer.h"
 #include "esp_random.h"
 #include "host/ble_att.h"
+#include "host/ble_sm.h"
+#include "host/ble_store.h"
 #include "host/ble_gatt.h"
 #include "host/ble_uuid.h"
 #include "host/ble_hs.h"
@@ -19,6 +21,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *TAG = "ble";
@@ -38,6 +41,9 @@ static uint16_t s_write_handle = 0;
 static uint8_t  s_own_addr_type;
 static char s_pin[8];
 static int s_current_card = 0;
+static uint32_t s_pin_num = 0;
+static int s_paired = 0;
+static int s_pairing_show = 0;
 static uint32_t s_last_hb = 0;
 
 /* ---------------- 多连接：一条 App + 一条 HID 主机，最多 3 条 ---------------- */
@@ -47,7 +53,7 @@ typedef struct {
     int      used;
     uint16_t handle;
     int      is_app;      /* 订阅了 fe62 或发过 AUTH —— 这是 App 那条 */
-    int      authed;      /* App 连接已通过配对码 */
+    int      enc;         /* 链路已加密 = 系统蓝牙配对成功 */
     int      hid_sub;     /* 本连接订阅了 HID 报告（系统 HID 主机那条） */
     uint32_t at;          /* 建立连接的时刻（ms） */
 } bconn_t;
@@ -101,8 +107,11 @@ static void load_pin(void)
         nvs_set_str(h, "pin", s_pin);
         nvs_commit(h);
     }
+    uint8_t pv = 0;
+    if (nvs_get_u8(h, "paired", &pv) == ESP_OK) s_paired = pv ? 1 : 0;
     nvs_close(h);
-    ESP_LOGI(TAG, "配对码 %s", s_pin);
+    s_pin_num = (uint32_t)atoi(s_pin);
+    ESP_LOGI(TAG, "配对码 %s（已配对=%d）", s_pin, s_paired);
 }
 
 /* ---------------- 发送 ---------------- */
@@ -163,14 +172,12 @@ static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
     }
     ESP_LOGI(TAG, "RX conn=%u type=0x%02X len=%d", conn_handle, pkt.type, (int)pkt.len);
 
-    if (pkt.type == PKG_AUTH) {
-        c->is_app = 1;
-        s_app_conn = conn_handle;
+    if (pkt.type == PKG_PING) {
+        ble_on_packet(&pkt);
+        return 0;
     }
-    if (!c->authed && pkt.type != PKG_PING && pkt.type != PKG_AUTH) {
-        uint8_t r = 0x02;              /* 2 = 未认证 */
-        ble_send_to(conn_handle, PKG_AUTH_RESULT, &r, 1);
-        ESP_LOGW(TAG, "未认证（conn=%u），丢弃 type=0x%02X", conn_handle, pkt.type);
+    if (!c->enc) {
+        ESP_LOGW(TAG, "未加密（conn=%u，还没系统蓝牙配对），丢弃 type=0x%02X", conn_handle, pkt.type);
         return 0;
     }
     ble_on_packet(&pkt);
@@ -283,6 +290,8 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 ESP_LOGI(TAG, "已连接 conn=%u（当前 %d 条）", h,
                          (int)(s_conns[0].used + s_conns[1].used + s_conns[2].used));
                 start_adv();   /* 连接期间继续广播：随时可见，别等断开才回来 */
+                int src = ble_gap_security_initiate(h);
+                ESP_LOGI(TAG, "security_initiate conn=%u rc=%d", h, src);
             } else {
                 ESP_LOGW(TAG, "连接失败 status=%d", event->connect.status);
                 start_adv();
@@ -300,6 +309,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 ESP_LOGI(TAG, "已断开 conn=%u（未知）", h);
             }
             hid_on_disconnect(h);
+            if (!s_paired) s_pairing_show = 1;
             start_adv();
             return 0;
         }
@@ -313,6 +323,11 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 s_app_conn = h;
                 ESP_LOGI(TAG, "App(conn=%u) 订阅了通知", h);
                 send_hello();
+                if (c->enc) {
+                    /* 先加密后订阅（重连常见顺序）：补发“就绪”信号 */
+                    uint8_t r = 0;
+                    ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
+                }
             } else if (hid_on_subscribe(h, ah)) {
                 if (c) c->hid_sub = 1;
                 ESP_LOGI(TAG, "conn=%u 订阅了 HID 报告", h);
@@ -322,6 +337,64 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         case BLE_GAP_EVENT_MTU:
             ESP_LOGI(TAG, "MTU conn=%u value=%d", event->mtu.conn_handle, event->mtu.value);
             return 0;
+        case BLE_GAP_EVENT_PASSKEY_ACTION: {
+            uint16_t h = event->passkey.conn_handle;
+            uint8_t act = event->passkey.params.action;
+            ESP_LOGI(TAG, "PASSKEY_ACTION conn=%u action=%d", h, act);
+            struct ble_sm_io io;
+            memset(&io, 0, sizeof(io));
+            if (act == BLE_SM_IOACT_DISP) {
+                io.action = BLE_SM_IOACT_DISP;
+                io.passkey = s_pin_num;
+                ble_sm_inject_io(h, &io);
+                s_pairing_show = 1;
+                ESP_LOGI(TAG, "请在手机系统配对框里输入屏上的配对码 %s", s_pin);
+            } else if (act == BLE_SM_IOACT_NUMCMP) {
+                io.action = BLE_SM_IOACT_NUMCMP;
+                io.numcmp_accept = 1;
+                ble_sm_inject_io(h, &io);
+                s_pairing_show = 1;
+            } else {
+                io.action = act;
+                ble_sm_inject_io(h, &io);
+            }
+            return 0;
+        }
+        case BLE_GAP_EVENT_ENC_CHANGE: {
+            uint16_t h = event->enc_change.conn_handle;
+            int st = event->enc_change.status;
+            bconn_t *c = conn_find(h);
+            ESP_LOGI(TAG, "ENC_CHANGE conn=%u status=%d", h, st);
+            if (st == 0) {
+                if (c) c->enc = 1;
+                s_pairing_show = 0;
+                if (!s_paired) {
+                    s_paired = 1;
+                    nvs_handle_t nh;
+                    if (nvs_open("ebadge", NVS_READWRITE, &nh) == ESP_OK) {
+                        nvs_set_u8(nh, "paired", 1);
+                        nvs_commit(nh);
+                        nvs_close(nh);
+                    }
+                    ESP_LOGI(TAG, "首次配对成功（已持久化）");
+                } else {
+                    ESP_LOGI(TAG, "配对成功（已配对过，链路加密）");
+                }
+                if (c && c->is_app) {
+                    uint8_t r = 0;
+                    ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
+                }
+            } else {
+                ESP_LOGW(TAG, "配对失败/取消 status=%d", st);
+                if (!s_paired) s_pairing_show = 1;
+            }
+            return 0;
+        }
+        case BLE_GAP_EVENT_REPEAT_PAIRING: {
+            ESP_LOGW(TAG, "REPEAT_PAIRING：删旧绑定重试");
+            ble_store_util_delete_peer(&event->repeat_pairing.peer_addr);
+            return BLE_GAP_REPEAT_PAIRING_RETRY;
+        }
         case BLE_GAP_EVENT_ADV_COMPLETE:
             ESP_LOGI(TAG, "ADV_COMPLETE reason=%d，重开广播", event->adv_complete.reason);
             start_adv();
@@ -367,6 +440,7 @@ static void ble_host_task(void *param)
 void ble_init(void)
 {
     load_pin();
+    s_pairing_show = s_paired ? 0 : 1;
 
     ESP_ERROR_CHECK(nimble_port_init());
 
@@ -374,10 +448,10 @@ void ble_init(void)
     ble_hs_cfg.reset_cb = NULL;
     /* 链路加密：Just Works 绑定（SC）；应用层再用 6 位码确认"谁能操作" */
     ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;   /* 设备屏显示配对码，手机系统弹框输码 */
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
     ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
-    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_mitm = 1;
     ble_hs_cfg.sm_sc = 1;
 
     ble_svc_gap_device_name_set("E-Badge");
@@ -387,19 +461,13 @@ void ble_init(void)
 /* ---------------- 对外状态 ---------------- */
 int ble_connected(void)
 {
-    return app_conn() != NULL;
+    for (int i = 0; i < MAX_CONNS; i++) if (s_conns[i].used) return 1;
+    return 0;
 }
 
-int ble_authed(void)
+int ble_show_pairing(void)
 {
-    bconn_t *c = app_conn();
-    return c != NULL && c->authed;
-}
-
-void ble_set_authed(int on)
-{
-    bconn_t *c = app_conn();
-    if (c) c->authed = on ? 1 : 0;
+    return (!s_paired) || s_pairing_show;
 }
 
 const char *ble_pin(void) { return s_pin; }
@@ -410,17 +478,14 @@ void ble_tick(uint32_t now_ms)
     for (int i = 0; i < MAX_CONNS; i++) {
         bconn_t *c = &s_conns[i];
         if (!c->used) continue;
-        if (c->is_app && !c->authed && now_ms - c->at > 60000) {
-            ESP_LOGW(TAG, "App 连接 conn=%u 未认证超过 60s，断开", c->handle);
-            ble_gap_terminate(c->handle, 0x13);
-        } else if (!c->is_app && !c->hid_sub && now_ms - c->at > 120000) {
-            ESP_LOGW(TAG, "不明连接 conn=%u 120s 没订阅任何东西，断开", c->handle);
+        if (!c->enc && now_ms - c->at > 120000) {
+            ESP_LOGW(TAG, "conn=%u 120s 内没完成配对（未加密），断开", c->handle);
             ble_gap_terminate(c->handle, 0x13);
         }
     }
 
     bconn_t *ac = app_conn();
-    if (!ac || !ac->authed) return;
+    if (!ac || !ac->enc) return;
     if (now_ms - s_last_hb < 5000) return;
     s_last_hb = now_ms;
     uint8_t hb[3] = { 87, 200, 0 };

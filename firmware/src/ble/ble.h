@@ -15,9 +15,8 @@
 #include "ble/proto.h"
 
 void ble_init(void);
-void ble_set_authed(int on);
 int  ble_connected(void);
-int  ble_authed(void);
+int  ble_show_pairing(void);
 const char *ble_pin(void);
 
 /* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */

@@ -43,36 +43,6 @@ int app_idle_sec(void)
     return s_idle_sec;
 }
 
-static void on_auth(const proto_pkt_t *pkt)
-{
-    char json[64];
-    int len = (int)pkt->len;
-    if (len > 63) len = 63;
-    memcpy(json, pkt->payload, (size_t)len);
-    json[len] = 0;
-    char given[16] = {0};
-    if (pkt->len == 6) {
-        /* 新格式：6 位数字 ASCII 裸载荷（省掉 JSON 与 MTU 依赖） */
-        int ok = 1;
-        for (int i = 0; i < 6; i++) {
-            if (pkt->payload[i] < '0' || pkt->payload[i] > '9') { ok = 0; break; }
-        }
-        if (ok) memcpy(given, pkt->payload, 6);
-    }
-    if (!given[0]) json_str(json, "pin", given, sizeof(given));
-
-    uint8_t res;
-    if (given[0] && strcmp(given, ble_pin()) == 0) {
-        ble_set_authed(1);
-        res = 0;
-        ESP_LOGI(TAG, "配对成功");
-    } else {
-        res = 1;
-        ESP_LOGW(TAG, "配对码错误");
-    }
-    ble_send(PKG_AUTH_RESULT, &res, 1);
-}
-
 void ble_on_packet(const proto_pkt_t *pkt)
 {
     char json[256];
@@ -85,9 +55,6 @@ void ble_on_packet(const proto_pkt_t *pkt)
             ble_send(PKG_STATUS, &r, 1);
             break;
         }
-        case PKG_AUTH:
-            on_auth(pkt);
-            break;
         case PKG_SET_TIME: {
             if (pkt->len >= 6) {
                 uint32_t unix = (uint32_t)pkt->payload[0] | ((uint32_t)pkt->payload[1] << 8) |

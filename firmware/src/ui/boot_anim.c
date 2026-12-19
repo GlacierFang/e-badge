@@ -33,10 +33,10 @@ void boot_anim_run(void)
         /* 图标：前 500ms 从 70% 放大到 100% */
         int ip = el < 500 ? (int)el : 500;
         int pct = 70 + ip * 30 / 500;
-        gfx_draw_res_scaled("bitmap_app_icon", 120, 104, pct);
+        gfx_draw_res_scaled("bitmap_app_icon", 120, 120, pct);
 
         /* 文字：0.3 秒后出现 */
-        if (el >= 300) gfx_text_cjk_center(190, "小徽章", gfx_pal_fg());
+        if (el >= 300) gfx_text_cjk_center(200, "小徽章", gfx_pal_fg());
 
         gfx_flush();
         vTaskDelay(pdMS_TO_TICKS(BOOT_FRAME_MS));

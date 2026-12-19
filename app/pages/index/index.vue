@@ -6,7 +6,7 @@
         <view class="row">
           <view class="dot" :class="{ on: connected }"></view>
           <text>{{ connected ? (deviceName || 'E-Badge') : '未连接' }}</text>
-          <text v-if="connected && !authed" class="warn">· 待配对</text>
+          <text v-if="connected && !paired" class="warn">· 等待蓝牙配对</text>
         </view>
         <view class="row muted">
           <text v-if="battery >= 0">电量 {{ battery }}%</text>
@@ -26,45 +26,58 @@
       <text class="muted">长按 E-Badge 电源键开机后靠近扫描</text>
     </view>
 
-    <!-- 已连接未配对：输入设备屏上的 6 位码 -->
-    <view v-if="connected && !authed" class="card pair">
-      <text class="big">输入配对码</text>
-      <text class="muted">设备屏幕上会显示 6 位数字码</text>
-      <input v-model="pin" type="text" maxlength="6" class="pinin" placeholder="000000" />
-      <view class="btn" @click="doAuth">配对</view>
+    <!-- 已连接、等系统配对完成 -->
+    <view v-if="connected && !paired" class="card pair">
+      <text class="big">在手机蓝牙里完成配对</text>
+      <text class="muted">手机系统会弹出配对框，请输入设备屏幕上显示的 6 位配对码</text>
+      <text class="muted">（若无弹窗：打开 系统设置 → 蓝牙 → 找到 E-Badge 点一下配对）</text>
     </view>
   </view>
 </template>
 
 <script>
-import { scan, connect, state, send, savedPair, savePair, connectSaved } from '../../utils/ble.js'
-import { auth } from '../../utils/protocol.js'
+import { scan, connect, state, savedPair, savePair, connectSaved, onPacket, offPacket } from '../../utils/ble.js'
 import { startPush } from '../../utils/push.js'
 
 export default {
   data() {
     return {
       connected: false,
-      authed: false,
+      paired: false,
       deviceName: '',
       battery: -1,
       freeKb: 0,
-      pin: '',
       autoBusy: false,
     }
   },
+  created() {
+    this._onPkt = pkt => {
+      /* 0x08 AUTH_RESULT(0) 在新固件里是“链路已加密、可以开始了”的就绪信号 */
+      if (pkt && pkt.type === 0x08 && pkt.payload && pkt.payload[0] === 0) this.onPaired()
+    }
+    onPacket(this._onPkt)
+  },
+  beforeDestroy() {
+    if (this._onPkt) offPacket(this._onPkt)
+  },
   onShow() {
     this.connected = state.connected
-    this.authed = state.authed
+    this.paired = state.authed
     this.deviceName = state.deviceName
     this.battery = state.battery
     this.freeKb = state.freeKb
-    /* 上次配对过：回到首页时自动重连 + 自动配对，不用重新点连接、输码 */
     if (!this.connected && !this.autoBusy && savedPair()) this.autoReconnect()
   },
   methods: {
     openHelp() {
       uni.navigateTo({ url: '/pages/help/help' })
+    },
+    onPaired() {
+      if (this.paired) return
+      this.paired = true
+      savePair({ deviceId: state.deviceId, name: this.deviceName })
+      startPush()
+      uni.showToast({ title: '配对成功', icon: 'none' })
     },
     async doConnect() {
       uni.showLoading({ title: '扫描中' })
@@ -73,41 +86,17 @@ export default {
         await connect(list[0].deviceId)
         this.connected = true
         this.deviceName = list[0].name
-        this.authed = false
-        state.authResult = null
+        this.paired = state.authed
         uni.hideLoading()
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '连接失败', icon: 'none' })
       }
     },
-    doAuth() {
-      const pin = String(this.pin || '').trim()
-      if (!/^[0-9]{6}$/.test(pin)) {
-        return uni.showToast({ title: '请输入 6 位数字', icon: 'none' })
-      }
-      state.authResult = null
-      send(auth(pin))
-        .then(() => uni.showToast({ title: '已提交，等待设备确认', icon: 'none' }))
-        .catch(e => uni.showToast({ title: '发送失败：' + (e.message || e.errMsg || ''), icon: 'none' }))
-      setTimeout(() => {
-        this.authed = state.authed
-        if (this.authed) {
-          /* 记住设备与配对码：下次打开 App 自动重连 + 自动配对 */
-          savePair({ deviceId: state.deviceId, name: this.deviceName, pin })
-          startPush()   /* 配对成功：推时间+天气，之后每 15 分钟一次 */
-          uni.showToast({ title: '配对成功', icon: 'none' })
-        } else if (state.authResult === 1) {
-          uni.showToast({ title: '配对码不对，看屏幕上的 6 位再试', icon: 'none' })
-        } else if (state.authResult == null) {
-          uni.showToast({ title: '设备没响应：确认已连接后再试', icon: 'none' })
-        }
-      }, 800)
-    },
     async autoReconnect() {
       const p = savedPair()
       if (!p) return
-      if (Date.now() - (this._autoAt || 0) < 15000) return   /* 15 秒内不重复试 */
+      if (Date.now() - (this._autoAt || 0) < 15000) return
       this._autoAt = Date.now()
       this.autoBusy = true
       this._autoFail = 0
@@ -115,17 +104,11 @@ export default {
         await connectSaved()
         this.connected = true
         this.deviceName = state.deviceName
+        this.paired = state.authed
         this.autoBusy = false
-        /* 自动把保存的配对码发过去 */
-        send(auth(p.pin)).catch(() => {})
-        setTimeout(() => {
-          this.authed = state.authed
-          if (this.authed) startPush()
-        }, 800)
       } catch (e) {
         this.autoBusy = false
         this._autoFail = (this._autoFail || 0) + 1
-        /* 连着失败 3 次就停 10 分钟，别再反复试 */
         if (this._autoFail >= 3) this._autoAt = Date.now() + 600000
       }
     },
@@ -144,5 +127,4 @@ export default {
 .connect { text-align: center; padding: 28px; }
 .pair { text-align: center; padding: 20px; }
 .big { display: block; font-size: 18px; margin-bottom: 6px; }
-.pinin { text-align: center; font-size: 28px; letter-spacing: 8px; margin: 16px 0; padding: 10px; border-bottom: 1px solid #2A2C33; }
 </style>

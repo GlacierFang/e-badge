@@ -63,9 +63,9 @@ void ui_set_card(int card_id)
 static void draw_pairing(void)
 {
     gfx_fill_rect(0, 60, GFX_W, 120, gfx_color(0x0A, 0x0C, 0x11));
-    gfx_text_cjk_center(76, "配对码", gfx_pal_muted());
+    gfx_text_cjk_center(76, "蓝牙配对码", gfx_pal_muted());
     gfx_text_ascii_center(104, ble_pin(), &font_16x32, gfx_pal_accent());
-    gfx_text_cjk_center(150, "在 App 中输入", gfx_pal_muted());
+    gfx_text_cjk_center(150, "在手机蓝牙里输入", gfx_pal_muted());
 }
 
 void app_main(void)
@@ -164,14 +164,14 @@ void app_main(void)
         if (now - s_last_render >= 100) {
             s_last_render = now;
             if (!s_screen_off) {
-                int overlay = menu_is_open() || (ble_connected() && !ble_authed());
+                int overlay = menu_is_open() || ble_show_pairing();
                 if (overlay != s_overlay_last) {
                     cards_invalidate();
                     s_overlay_last = overlay;
                 }
                 cards_render(s_card);
                 if (menu_is_open()) menu_render(s_menu_sel, CARD_COUNT);
-                if (ble_connected() && !ble_authed()) draw_pairing();
+                if (ble_show_pairing()) draw_pairing();
                 gfx_flush();
             }
         }
