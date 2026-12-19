@@ -18,6 +18,8 @@ void ble_init(void);
 int  ble_connected(void);
 int  ble_show_pairing(void);
 const char *ble_pin(void);
+/* 当前配对码页显示的数字（Passkey Entry=固定码；Numeric Comparison=协议栈给的 numcmp） */
+int  ble_pair_numcmp(void);
 
 /* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */
 int ble_send(uint8_t type, const uint8_t *payload, int len);
