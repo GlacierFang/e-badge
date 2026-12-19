@@ -20,6 +20,9 @@ int  ble_show_pairing(void);
 const char *ble_pin(void);
 /* 当前配对码页显示的数字（Passkey Entry=固定码；Numeric Comparison=协议栈给的 numcmp） */
 int  ble_pair_numcmp(void);
+/* 调试：最近 GAP 事件号 / 事件总数（配对页上显示） */
+int  ble_dbg_last_ev(void);
+int  ble_dbg_ev_count(void);
 
 /* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */
 int ble_send(uint8_t type, const uint8_t *payload, int len);

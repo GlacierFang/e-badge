@@ -70,6 +70,13 @@ static void draw_pairing(void)
     } else {
         gfx_text_cjk_center(150, "在手机蓝牙里输入", gfx_pal_muted());
     }
+    /* 调试行：ev=最近 GAP 事件号（-1 表示一个都没收到），xN=开机以来事件数。
+     * 手机点配对后看这里：x 还是 0 -> 手机根本没发连接请求；变成 0/1 之类的 -> 手机连上了。 */
+    {
+        char dbg[24];
+        snprintf(dbg, sizeof(dbg), "ev %d x%d", ble_dbg_last_ev(), ble_dbg_ev_count());
+        gfx_text_ascii_center(176, dbg, &font_8x16, gfx_pal_muted());
+    }
 }
 
 void app_main(void)
