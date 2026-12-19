@@ -302,7 +302,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             bconn_t *c = conn_find(h);
             if (c) {
                 ESP_LOGI(TAG, "已断开 conn=%u reason=0x%02X is_app=%d authed=%d hid=%d",
-                         h, event->disconnect.reason, c->is_app, c->authed, c->hid_sub);
+                         h, event->disconnect.reason, c->is_app, c->enc, c->hid_sub);
                 if (s_app_conn == h) s_app_conn = BLE_HS_CONN_HANDLE_NONE;
                 memset(c, 0, sizeof(*c));
             } else {
@@ -391,8 +391,12 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             return 0;
         }
         case BLE_GAP_EVENT_REPEAT_PAIRING: {
-            ESP_LOGW(TAG, "REPEAT_PAIRING：删旧绑定重试");
-            ble_store_util_delete_peer(&event->repeat_pairing.peer_addr);
+            struct ble_gap_conn_desc desc;
+            int rc = ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc);
+            if (rc == 0) {
+                ble_store_util_delete_peer(&desc.peer_id_addr);
+                ESP_LOGW(TAG, "REPEAT_PAIRING：删旧绑定重试");
+            }
             return BLE_GAP_REPEAT_PAIRING_RETRY;
         }
         case BLE_GAP_EVENT_ADV_COMPLETE:
