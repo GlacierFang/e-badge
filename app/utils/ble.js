@@ -228,6 +228,73 @@ export function maxChunkPayload() {
   return n > 20 ? Math.min(n, 240) : 13
 }
 
+/* 在系统已绑定的蓝牙设备里找 E-Badge（配对走系统蓝牙，绑定了就不用扫描/按钮） */
+export function findBondedDevice() {
+  // #ifdef APP-PLUS
+  try {
+    const main = plus.android.runtimeMainActivity()
+    const BluetoothAdapter = plus.android.importClass('android.bluetooth.BluetoothAdapter')
+    const adapter = BluetoothAdapter.getDefaultAdapter()
+    if (!adapter) return null
+    plus.android.importClass(adapter)
+    plus.android.importClass('android.bluetooth.BluetoothDevice')
+    plus.android.importClass('java.util.Set')
+    const set = adapter.getBondedDevices()
+    if (!set) return null
+    const it = set.iterator()
+    plus.android.importClass(it)
+    while (it.hasNext()) {
+      const d = it.next()
+      plus.android.importClass(d)
+      const name = d.getName()
+      const addr = d.getAddress()
+      if (name && /E-?Badge/i.test(String(name))) return { deviceId: String(addr), name: String(name) }
+    }
+  } catch (e) { /* 权限没给/API 不可用：返回 null */ }
+  // #endif
+  return null
+}
+
+/* 用已知 deviceId 直连（跳过扫描） */
+export function connectByDeviceId(deviceId, name) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const pr = await requestPermissions(blePermissions())
+      if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
+        return reject(new Error(pr.deniedAlways.length
+          ? '蓝牙权限被永久拒绝：到 系统设置→应用→小徽章→权限 打开「附近设备」'
+          : '需要「附近设备」权限才能连接设备'))
+      }
+      await openAdapter()
+    } catch (e) { return reject(e) }
+    state.deviceId = deviceId
+    state.deviceName = name || 'E-Badge'
+    uni.createBLEConnection({
+      deviceId,
+      timeout: 8000,
+      success: () => {
+        state.connected = true
+        // #ifdef APP-PLUS
+        if (typeof uni.setBLEMTU === 'function') {
+          uni.setBLEMTU({
+            deviceId,
+            mtu: 512,
+            success: r => { state.mtu = (r && r.mtu) || 512 },
+            complete: () => afterConnect(deviceId, resolve, reject),
+          })
+        } else {
+          afterConnect(deviceId, resolve, reject)
+        }
+        // #endif
+        // #ifndef APP-PLUS
+        afterConnect(deviceId, resolve, reject)
+        // #endif
+      },
+      fail: e => { state.connected = false; reject(e) },
+    })
+  })
+}
+
 /* 记住上一次配对成功的设备与配对码（本机存储，仅本 App 可见） */
 const PAIR_KEY = 'ebadge_pair'
 export function savedPair() {
