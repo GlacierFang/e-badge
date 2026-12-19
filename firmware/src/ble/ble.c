@@ -397,12 +397,6 @@ int ble_connected(void)
 
 void ble_tick(uint32_t now_ms)
 {
-    /* 超时清理：App 连接连上但 60 秒不认证 → 踢掉；不明连接（既不是 App 也没订 HID）120 秒踢掉 */
-    for (int i = 0; i < MAX_CONNS; i++) {
-        bconn_t *c = &s_conns[i];
-        if (!c->used) continue;
-    }
-
     bconn_t *ac = app_conn();
     if (!ac) return;
     if (now_ms - s_last_hb < 5000) return;
