@@ -65,7 +65,11 @@ static void draw_pairing(void)
     gfx_fill_rect(0, 60, GFX_W, 120, gfx_color(0x0A, 0x0C, 0x11));
     gfx_text_cjk_center(76, "蓝牙配对码", gfx_pal_muted());
     gfx_text_ascii_center(104, ble_pin(), &font_16x32, gfx_pal_accent());
-    gfx_text_cjk_center(150, "在手机蓝牙里输入", gfx_pal_muted());
+    if (ble_pair_numcmp()) {
+        gfx_text_cjk_center(150, "核对手机上的数字一致", gfx_pal_muted());
+    } else {
+        gfx_text_cjk_center(150, "在手机蓝牙里输入", gfx_pal_muted());
+    }
 }
 
 void app_main(void)

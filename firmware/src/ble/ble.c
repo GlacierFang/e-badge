@@ -65,6 +65,8 @@ static uint16_t s_notify_handle = 0;
 static uint16_t s_write_handle = 0;
 static uint8_t  s_own_addr_type;
 static char s_pin[8];
+static char s_code[8];      /* 配对码页当前显示的数字 */
+static int  s_numcmp = 0;   /* 1=数字比对模式（显示协议栈给的 numcmp） */
 static int s_current_card = 0;
 static uint32_t s_pin_num = 0;
 static int s_paired = 0;
@@ -139,6 +141,7 @@ static void load_pin(void)
     if (nvs_get_u8(h, "paired", &pv) == ESP_OK) s_paired = pv ? 1 : 0;
     nvs_close(h);
     s_pin_num = (uint32_t)atoi(s_pin);
+    snprintf(s_code, sizeof(s_code), "%s", s_pin);
     ESP_LOGI(TAG, "配对码 %s（已配对=%d）", s_pin, s_paired);
 }
 
@@ -338,6 +341,8 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             }
             hid_on_disconnect(h);
             if (!s_paired) s_pairing_show = 1;
+            s_numcmp = 0;
+            snprintf(s_code, sizeof(s_code), "%s", s_pin);
             start_adv();
             return 0;
         }
@@ -378,14 +383,21 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 rc = ble_sm_inject_io(h, &io);
                 s_pairing_show = 1;
                 s_passkey_seen = 1;
-                ESP_LOGI(TAG, "请在手机系统配对框里输入屏上的配对码 %s（inject rc=%d）", s_pin, rc);
+                s_numcmp = 0;
+                snprintf(s_code, sizeof(s_code), "%s", s_pin);
+                ESP_LOGI(TAG, "Passkey Entry：请在手机系统配对框里输入屏上的配对码 %s（inject rc=%d）", s_code, rc);
             } else if (act == BLE_SM_IOACT_NUMCMP) {
+                /* Numeric Comparison：协议栈给的 numcmp 就是要显示给用户核对的那个数。
+                 * 之前这里盲目 accept、屏上还是固定码 -> 手机弹窗数字与屏上对不上 -> 配对超时失败。 */
+                uint32_t nc = event->passkey.params.numcmp;
+                snprintf(s_code, sizeof(s_code), "%06u", (unsigned)(nc % 1000000u));
                 io.action = BLE_SM_IOACT_NUMCMP;
                 io.numcmp_accept = 1;
                 rc = ble_sm_inject_io(h, &io);
                 s_pairing_show = 1;
                 s_passkey_seen = 1;
-                ESP_LOGI(TAG, "数字比对已接受（inject rc=%d）", rc);
+                s_numcmp = 1;
+                ESP_LOGI(TAG, "Numeric Comparison：屏上显示 %s，请核对手机弹窗数字一致后点确认（inject rc=%d）", s_code, rc);
             } else {
                 io.action = act;
                 rc = ble_sm_inject_io(h, &io);
@@ -522,7 +534,9 @@ int ble_show_pairing(void)
     return (!s_paired) || s_pairing_show;
 }
 
-const char *ble_pin(void) { return s_pin; }
+const char *ble_pin(void) { return s_code; }
+
+int ble_pair_numcmp(void) { return s_numcmp; }
 
 void ble_tick(uint32_t now_ms)
 {
