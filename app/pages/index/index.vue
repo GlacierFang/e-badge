@@ -141,7 +141,7 @@ export default {
     async doConnect(d) {
       if (this.trying) return
       this.trying = true
-      this.connectMsg = '正在触发系统配对…'
+      this.connectMsg = '正在配对（手机若弹出「配对请求」，请点「配对/确定」）'
       try {
         await connectAndBond(d.deviceId, d.name)
         this.bondStale = false
@@ -156,7 +156,7 @@ export default {
         const m = (e && (e.errMsg || e.message)) || '连接失败'
         if (this._bondedTried) { this.bondStale = true; this.connErr = '' }
         else this.connErr = '连接失败：' + m
-        uni.showToast({ title: m, icon: 'none' })
+        uni.showToast({ title: m, icon: 'none', duration: 3000 })
       } finally {
         this.trying = false
       }

@@ -429,9 +429,15 @@ export async function connectAndBond(deviceId, name) {
   }
   await openAdapter()
   if (bondState(deviceId) !== 12) {
-    if (!createBond(deviceId)) throw new Error('无法触发系统配对')
+    /* Just Works：没有配对码，手机上会弹「配对请求」，用户点「配对/确定」才完成绑定 */
+    if (!createBond(deviceId)) {
+      throw new Error('无法触发系统配对（手机侧拒绝了绑定请求；当前绑定状态 ' + bondState(deviceId) + '）')
+    }
+    this._pairMsg = '等待你在手机上确认配对…'
     const ok = await waitBond(deviceId, 30000)
-    if (!ok) throw new Error('配对未完成：请在系统弹框里输入设备屏上的 6 位配对码')
+    if (!ok) {
+      throw new Error('配对未完成：请在手机弹出的「配对请求」里点「配对/确定」，再回来点一次连接（当前绑定状态 ' + bondState(deviceId) + '）')
+    }
   }
   return connectByDeviceId(deviceId, name)
 }
