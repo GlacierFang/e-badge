@@ -27,6 +27,28 @@
 
 static const char *TAG = "ble";
 
+/* SMP/HCI 错误码 -> 可读串（IDF 这版 nimble 没有 ble_hs_err_to_str） */
+static const char *sm_err_str(int st)
+{
+    switch (st) {
+    case 0:                          return "OK";
+    case BLE_SM_ERR_PASSKEY:         return "PASSKEY(0x01)";
+    case BLE_SM_ERR_OOB:             return "OOB(0x02)";
+    case BLE_SM_ERR_AUTHREQ:         return "AUTHREQ(0x03)";
+    case BLE_SM_ERR_CONFIRM_MISMATCH:return "CONFIRM_MISMATCH(0x04)";
+    case BLE_SM_ERR_PAIR_NOT_SUPP:   return "PAIR_NOT_SUPP(0x05)";
+    case BLE_SM_ERR_CMD_NOT_SUPP:    return "CMD_NOT_SUPP(0x07)";
+    case BLE_SM_ERR_UNSPECIFIED:     return "UNSPECIFIED(0x08)";
+    case BLE_SM_ERR_REPEATED:        return "REPEATED(0x09)";
+    case BLE_SM_ERR_INVAL:           return "INVAL(0x0a)";
+    case BLE_SM_ERR_DHKEY:           return "DHKEY(0x0b)";
+    case BLE_SM_ERR_NUMCMP:          return "NUMCMP(0x0c)";
+    case BLE_SM_ERR_ALREADY:         return "ALREADY(0x0d)";
+    case BLE_SM_ERR_KEY_REJ:         return "KEY_REJ(0x0f)";
+    default:                         return "?";
+    }
+}
+
 static const ble_uuid128_t UUID_SVC =
     BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
                      0x00, 0x00, 0x60, 0xfe, 0x00, 0x00, 0x00, 0x00);
@@ -395,7 +417,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                     ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
                 }
             } else {
-                ESP_LOGW(TAG, "配对失败/取消 status=%d (%s)", st, ble_hs_err_to_str(st));
+                ESP_LOGW(TAG, "配对失败/取消 status=%d (%s)", st, sm_err_str(st));
                 if (!s_paired) s_pairing_show = 1;
                 if (!s_paired && !s_justworks) {
                     /* 一次降级机会：手机不接受我们的 MITM/passkey 方案 -> 改 Just Works 再试一次 */
