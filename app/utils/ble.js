@@ -207,7 +207,7 @@ export function onNotify() {
   })
 }
 
-export function send(buffer) {
+function writeOnce(buffer) {
   return new Promise((resolve, reject) => {
     if (!state.connected) return reject(new Error('未连接'))
     uni.writeBLECharacteristicValue({
@@ -219,6 +219,19 @@ export function send(buffer) {
       fail: reject,
     })
   })
+}
+
+/* 写一个包：写特征要求加密，刚连上时可能还没加密完 -> 失败就等一会儿重试，最多 3 次 */
+export async function send(buffer) {
+  let lastErr = null
+  for (let i = 0; i < 3; i++) {
+    try { return await writeOnce(buffer) } catch (e) {
+      lastErr = e
+      if (!state.connected) break
+      await wait(400)
+    }
+  }
+  throw lastErr || new Error('发送失败')
 }
 
 /* 按协商后的 MTU 给出单包负载上限（留 3 字节 ATT 头 + 7 字节协议头） */
