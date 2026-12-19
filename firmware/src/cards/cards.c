@@ -4,7 +4,6 @@
 #include "hal/board.h"
 #include "hal/gc9a01.h"
 #include "cal/cal.h"
-#include "ble/hid.h"
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
 
@@ -291,25 +290,6 @@ static void lamp_click(void)
     g_state.lamp_effect = (g_state.lamp_effect + 1) % 6;
 }
 
-/* ---------------- 7 BLE HID 遥控器（相机快门单键） ---------------- */
-static void remote_render(void)
-{
-    gfx_draw_res("key_camera", 96, 56, 2);          /* 48x48，x 96..144 */
-    gfx_text_cjk_center(116, "相机快门", gfx_pal_fg());
-    gfx_text_cjk_center(146, "单击发给手机", gfx_pal_muted());
-    if (hid_ready()) {
-        gfx_text_cjk_center(196, "已连接", gfx_pal_muted());
-    } else {
-        gfx_text_cjk_center(196, "未配对", gfx_pal_muted());
-    }
-}
-
-/* 单击：把相机快门键发给手机（HID 报告） */
-static void remote_click(void)
-{
-    hid_send_key(HID_KEY_CAMERA);
-}
-
 /* ---------------- 8 通知 / 歌词（横向滚动带） ---------------- */
 #define NOTIFY_BAND_X 14            /* 左边距 */
 #define NOTIFY_BAND_W 212           /* 可视宽度 = 240 - 14*2 */
@@ -452,7 +432,6 @@ const card_t g_cards[CARD_COUNT] = {
     { woodfish_render, NULL,     woodfish_click, NULL, NULL },
     { wheel_render, NULL,        wheel_click,  NULL, NULL },
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
-    { remote_render,NULL,        remote_click, NULL, NULL },
     { notify_render,notify_tick,  NULL,         NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
@@ -462,7 +441,7 @@ const card_t g_cards[CARD_COUNT] = {
 static int s_menu_open = 0;
 static const char *menu_labels[CARD_COUNT] = {
     "图库", "时钟", "天气月相", "二维码", "木鱼",
-    "转盘", "氛围灯", "遥控器", "通知歌词", "倒计时", "日历",
+    "转盘", "氛围灯", "通知歌词", "倒计时", "日历",
 };
 
 void menu_open(void) { s_menu_open = 1; }
@@ -483,7 +462,7 @@ void menu_render(int sel, int count)
     int xs[3] = { 16, 96, 176 };
     const char *icons[CARD_COUNT] = {
         "card_gallery", "card_clock", "card_weather", "card_qr", "card_woodfish",
-        "card_wheel", "card_lamp", "card_remote", "card_notify", "card_timer", "card_calendar",
+        "card_wheel", "card_lamp", "card_notify", "card_timer", "card_calendar",
     };
     for (int k = 0; k < 3; k++) {
         int id = idx[k];

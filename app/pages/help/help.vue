@@ -24,7 +24,7 @@
     </view>
 
     <view class="card">
-      <text class="h">11 张卡怎么用（按菜单顺序）</text>
+      <text class="h">10 张卡怎么用（按菜单顺序）</text>
       <view v-for="(c, i) in cards" :key="i" class="crow">
         <text class="cname">{{ c.name }}</text>
         <text class="cdesc">{{ c.desc }}</text>
@@ -41,11 +41,6 @@
     </view>
 
     <view class="card">
-      <text class="h">遥控器卡（蓝牙快门）</text>
-      <text>· 遥控器就是一枚「蓝牙相机快门」：手机不掏出来，捏一下徽章 = 拍照。</text>
-      <text>· 设备停在遥控器卡上，单击 = 把相机快门键发给手机（手机需蓝牙连接）。</text>
-      <text>· 双击 = 回到卡片菜单。</text>
-      <text class="muted">手机要把它识别成输入设备（HID）；首次连接时系统可能会弹出配对/键盘提示；部分机型相机键可能不响应。</text>
     </view>
 
     <view class="card">
@@ -95,7 +90,6 @@ export default {
         { name: '木鱼', desc: '单击敲一下 +1 功德；双击回菜单' },
         { name: '转盘', desc: '单击起转；双击回菜单' },
         { name: '氛围灯', desc: '单击换效果；双击回菜单' },
-        { name: '遥控器', desc: '单击=相机快门发给手机；双击回菜单' },
         { name: '通知', desc: '显示 App 发来的短文本；单击打开菜单' },
         { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },

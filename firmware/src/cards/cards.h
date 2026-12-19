@@ -1,4 +1,4 @@
-/* 卡片框架 —— 11 张卡 + 功能选择菜单
+/* 卡片框架 —— 10 张卡 + 功能选择菜单
  *
  * 每张卡一个模块，统一接口（见 08-交互与卡片菜单.md）：
  *   render  整屏绘制
@@ -7,15 +7,16 @@
  *   dbl     双击（卡内子项）
  *
  * 卡 ID 与 docs/08 §6 一致：0 图库 1 时钟 2 天气 3 二维码 4 木鱼
- *                          5 转盘 6 氛围灯 7 遥控器 8 通知歌词 9 倒计时 10 日历
+ *                          5 转盘 6 氛围灯 7 通知歌词 8 倒计时 9 日历
+ * （原「遥控器卡 / BLE HID 相机快门」已砍掉）
  */
 #ifndef CARDS_H
 #define CARDS_H
 
 #include <stdint.h>
 
-#define CARD_COUNT 11
-#define CARD_MENU  11          /* 菜单不是卡，是覆盖层 */
+#define CARD_COUNT 10
+#define CARD_MENU  10          /* 菜单不是卡，是覆盖层 */
 
 typedef struct {
     void (*render)(void);

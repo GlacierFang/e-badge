@@ -1,6 +1,5 @@
 #include "ble.h"
 #include "cards/cards.h"
-#include "ble/hid.h"
 #include "store/photo_store.h"
 
 #include "esp_log.h"
@@ -88,7 +87,6 @@ typedef struct {
     uint16_t handle;
     int      is_app;      /* 订阅了 fe62 或发过 AUTH —— 这是 App 那条 */
     int      enc;         /* 链路已加密 = 系统蓝牙配对成功 */
-    int      hid_sub;     /* 本连接订阅了 HID 报告（系统 HID 主机那条） */
     uint32_t at;          /* 建立连接的时刻（ms） */
 } bconn_t;
 
@@ -347,14 +345,13 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             uint16_t h = event->disconnect.conn.conn_handle;
             bconn_t *c = conn_find(h);
             if (c) {
-                ESP_LOGI(TAG, "已断开 conn=%u reason=0x%02X is_app=%d authed=%d hid=%d",
-                         h, event->disconnect.reason, c->is_app, c->enc, c->hid_sub);
+                ESP_LOGI(TAG, "已断开 conn=%u reason=0x%02X is_app=%d enc=%d",
+                         h, event->disconnect.reason, c->is_app, c->enc);
                 if (s_app_conn == h) s_app_conn = BLE_HS_CONN_HANDLE_NONE;
                 memset(c, 0, sizeof(*c));
             } else {
                 ESP_LOGI(TAG, "已断开 conn=%u（未知）", h);
             }
-            hid_on_disconnect(h);
             if (!s_paired) s_pairing_show = 1;
             s_numcmp = 0;
             snprintf(s_code, sizeof(s_code), "%s", s_pin);
@@ -376,9 +373,6 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                     uint8_t r = 0;
                     ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
                 }
-            } else if (hid_on_subscribe(h, ah)) {
-                if (c) c->hid_sub = 1;
-                ESP_LOGI(TAG, "conn=%u 订阅了 HID 报告", h);
             }
             return 0;
         }
@@ -497,12 +491,6 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
     rc = ble_gatts_add_svcs(GATT_SVCS);
     if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
-    /* HID 服务（遥控器）：Report Map + Report */
-    const struct ble_gatt_svc_def *hid = hid_services();
-    rc = ble_gatts_count_cfg(hid);
-    if (rc != 0) { ESP_LOGE(TAG, "hid count_cfg rc=%d", rc); return; }
-    rc = ble_gatts_add_svcs(hid);
-    if (rc != 0) { ESP_LOGE(TAG, "hid add_svcs rc=%d", rc); return; }
     ESP_LOGI(TAG, "GATT 就绪，开始广播");
     start_adv();
 }

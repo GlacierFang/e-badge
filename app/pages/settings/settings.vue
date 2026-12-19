@@ -66,7 +66,7 @@
     </view>
 
     <view class="card muted">
-      <text>小徽章 · 电子吧唧 E-Badge 遥控端</text>
+      <text>小徽章 · 电子吧唧 E-Badge 配置端</text>
     </view>
   </view>
 </template>

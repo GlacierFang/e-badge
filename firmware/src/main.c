@@ -10,7 +10,6 @@
  */
 #include "app/app.h"
 #include "ble/ble.h"
-#include "ble/hid.h"
 #include "ble/proto.h"
 #include "cards/cards.h"
 #include "gfx/gfx.h"
@@ -167,7 +166,6 @@ void app_main(void)
 
         /* ---- 定时推进 ---- */
         cards_tick(now);
-        hid_tick(now);
         ble_tick(now);
         wifi_tick(now);
 
