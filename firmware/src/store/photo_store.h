@@ -27,6 +27,7 @@ void photo_abort(void);
 
 /* 图片总数与第 n 张的文件名（n 从 0 开始） */
 int  photo_count(void);
+int  photo_has_qr(void);
 const char *photo_name(int index);
 
 /* 删除某张图（App 端删图） */

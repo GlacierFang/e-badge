@@ -42,12 +42,22 @@ static void scan_dir(void)
         size_t len = strlen(e->d_name);
         if (len < 5 || len > 31) continue;
         if (strcmp(e->d_name + len - 4, ".jpg") != 0) continue;
+        if (strcmp(e->d_name, "qr.jpg") == 0) continue;   /* 二维码单独一张，不算图库照片 */
         strncpy(s_names[s_count], e->d_name, 31);
         s_names[s_count][31] = 0;
         s_count++;
     }
     closedir(d);
     ESP_LOGI(TAG, "图库共 %d 张", s_count);
+}
+
+/* 二维码图片是否已上传（/spiflash/qr.jpg，App 传图时用文件名 qr.jpg） */
+int photo_has_qr(void)
+{
+    struct stat st;
+    char p[64];
+    snprintf(p, sizeof(p), "%s/qr.jpg", MOUNT_POINT);
+    return stat(p, &st) == 0;
 }
 
 int photo_store_init(void)

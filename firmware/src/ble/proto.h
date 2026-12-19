@@ -28,7 +28,6 @@
 
 #define PKG_SET_TIME      0x10
 #define PKG_SET_WEATHER   0x11
-#define PKG_SET_TEXT      0x12
 #define PKG_SET_CARD      0x13
 #define PKG_SET_CARDS_MASK 0x14
 #define PKG_SET_IMG_META  0x16

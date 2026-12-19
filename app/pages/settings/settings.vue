@@ -5,16 +5,6 @@
       <text class="accent">查看 ›</text>
     </view>
 
-    <view class="card">
-      <view class="row between">
-        <text>设备名</text>
-        <text class="muted">{{ deviceName || 'E-Badge' }}</text>
-      </view>
-      <view class="row between">
-        <text>固件版本</text>
-        <text class="muted">{{ fw || '未知' }}</text>
-      </view>
-    </view>
 
     <view class="card">
       <view class="row between">
@@ -52,6 +42,7 @@
         <view class="chip" @click="useCurrentWifi">用手机当前网络</view>
       </view>
       <text v-if="wifiMsg" class="warn">{{ wifiMsg }}</text>
+      <text v-if="wifiResult" class="accent wres">{{ wifiResult }}</text>
       <text v-if="wifiNeedSettings" class="accent goset" @click="goSettings">去系统设置里授权 ›</text>
       <view v-if="wifiList.length" class="wlist">
         <view v-for="(w, i) in wifiList" :key="i" class="row between item" @click="pickWifi(w)">
@@ -72,7 +63,7 @@
 </template>
 
 <script>
-import { send } from '../../utils/ble.js'
+import { send, onPacket, offPacket } from '../../utils/ble.js'
 import { requestPermissions, wifiPermissions, openAppSettings } from '../../utils/android-perm.js'
 import { setWifi, setIdle } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
@@ -81,7 +72,7 @@ import { setCity, getCity } from '../../utils/push.js'
 export default {
   data() {
     return {
-      deviceName: '', fw: '', ssid: '', pwd: '',
+      ssid: '', pwd: '',
       idle: 60,
       city: { name: '', lat: 0, lon: 0 },
       cityQuery: '',
@@ -89,6 +80,7 @@ export default {
       wifiList: [],
       wifiScanning: false,
       wifiMsg: '',
+      wifiResult: '',
       wifiNeedSettings: false,
       idles: [
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
@@ -97,8 +89,21 @@ export default {
     }
   },
   created() {
+    /* Wi-Fi 状态回执（PKG_NET_STATUS 0x06）→ 显示设备连没连上 */
+    this._onPkt = pkt => {
+      if (pkt && pkt.type === 0x06 && pkt.json) {
+        const st = pkt.json.state
+        if (st === 0) this.wifiResult = '已发送，设备正在连接 ' + (pkt.json.ssid || '') + '…'
+        else if (st === 1) this.wifiResult = '设备已连上 Wi-Fi：' + (pkt.json.ssid || '')
+        else this.wifiResult = '连接失败：' + (pkt.json.reason || '未知原因')
+      }
+    }
+    onPacket(this._onPkt)
     const c = getCity()
     if (c) this.city = c
+  },
+  beforeDestroy() {
+    if (this._onPkt) offPacket(this._onPkt)
   },
   methods: {
     openHelp() {
@@ -336,9 +341,10 @@ export default {
       /* 坐标按 ×10000 定点传（与固件 wifi.c 一致）；设备自己取天气时用 App 选的城市 */
       const lat = Math.round((this.city.lat || 39.9042) * 10000)
       const lon = Math.round((this.city.lon || 116.4074) * 10000)
+      this.wifiResult = ''
       send(setWifi({ ssid: this.ssid, pwd: this.pwd, lat, lon, refreshSec: 1800 }))
-        .then(() => uni.showToast({ title: '已下发', icon: 'none' }))
-        .catch(e => uni.showToast({ title: e.message, icon: 'none' }))
+        .then(() => { this.wifiResult = '已发送，设备正在连接…' })
+        .catch(e => { this.wifiResult = '发送失败：' + ((e && (e.errMsg || e.message)) || '未知'); uni.showToast({ title: (e && (e.errMsg || e.message)) || '发送失败', icon: 'none' }) })
     },
   },
 }
@@ -360,6 +366,7 @@ export default {
 .wlist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 .warn { display: block; color: #FF6B6B; font-size: 12px; margin-top: 8px; }
 .goset { display: block; margin-top: 6px; font-size: 12px; }
+.wres { display: block; margin-top: 8px; font-size: 13px; }
 .citylist { margin: 8px 0; }
 .citylist .item { padding: 8px 0; border-bottom: 1px solid #22242A; }
 </style>

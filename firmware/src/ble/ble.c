@@ -63,19 +63,8 @@ static const ble_uuid128_t UUID_NOTIFY =
 static uint16_t s_notify_handle = 0;
 static uint16_t s_write_handle = 0;
 static uint8_t  s_own_addr_type;
-static char s_pin[8];
-static char s_code[8];      /* 配对码页当前显示的数字 */
-static int  s_numcmp = 0;   /* 1=数字比对模式（显示协议栈给的 numcmp） */
 static int s_current_card = 0;
-static uint32_t s_pin_num = 0;
 static int s_paired = 0;
-static int s_justworks = 0;      /* 已降级为 Just Works（手机不接受 MITM/passkey） */
-static int s_passkey_seen = 0;
-static int s_ev_last = -1;    /* 最近一个 GAP 事件号（配对页上显示，免盯串口） */
-static int s_ev_count = 0;    /* 开机以来收到的 GAP 事件总数 */
-static int s_ev_stat = -1;
-static int s_sec_rc = -99;    /* 最近一次 ble_gap_security_initiate 的返回码 */    /* 最近事件的状态码：connect.status / enc_change.status / disconnect.reason / passkey action */   /* 本次连接是否收到过 PASSKEY_ACTION */
-static int s_pairing_show = 0;
 static uint16_t s_sec_conn = BLE_HS_CONN_HANDLE_NONE;  /* 待发起安全请求的连接 */
 static uint32_t s_last_hb = 0;
 
@@ -121,30 +110,16 @@ static bconn_t *app_conn(void)
     return conn_find(s_app_conn);
 }
 
-static void load_pin(void)
+static void load_paired(void)
 {
     esp_err_t err = nvs_flash_init();
-    if (err != ESP_OK) {
-        snprintf(s_pin, sizeof(s_pin), "%06u", (unsigned)(esp_random() % 1000000));
-        return;
-    }
+    if (err != ESP_OK) return;
     nvs_handle_t h;
-    if (nvs_open("ebadge", NVS_READWRITE, &h) != ESP_OK) {
-        snprintf(s_pin, sizeof(s_pin), "%06u", (unsigned)(esp_random() % 1000000));
-        return;
-    }
-    size_t len = sizeof(s_pin);
-    if (nvs_get_str(h, "pin", s_pin, &len) != ESP_OK) {
-        snprintf(s_pin, sizeof(s_pin), "%06u", (unsigned)(esp_random() % 1000000));
-        nvs_set_str(h, "pin", s_pin);
-        nvs_commit(h);
-    }
+    if (nvs_open("ebadge", NVS_READONLY, &h) != ESP_OK) return;
     uint8_t pv = 0;
     if (nvs_get_u8(h, "paired", &pv) == ESP_OK) s_paired = pv ? 1 : 0;
     nvs_close(h);
-    s_pin_num = (uint32_t)atoi(s_pin);
-    snprintf(s_code, sizeof(s_code), "%s", s_pin);
-    ESP_LOGI(TAG, "配对码 %s（已配对=%d）", s_pin, s_paired);
+    ESP_LOGI(TAG, "已配对=%d", s_paired);
 }
 
 /* ---------------- 发送 ---------------- */
@@ -312,16 +287,6 @@ static void start_adv(void)
 static int gap_event(struct ble_gap_event *event, void *arg)
 {
     (void)arg;
-    s_ev_last = (int)event->type;
-    s_ev_count++;
-    switch (event->type) {
-    case BLE_GAP_EVENT_CONNECT:        s_ev_stat = event->connect.status; break;
-    case BLE_GAP_EVENT_DISCONNECT:     s_ev_stat = event->disconnect.reason; break;
-    case BLE_GAP_EVENT_ENC_CHANGE:     s_ev_stat = event->enc_change.status; break;
-    case BLE_GAP_EVENT_PASSKEY_ACTION: s_ev_stat = event->passkey.params.action; break;
-    default:                           s_ev_stat = -1; break;
-    }
-    ESP_LOGI(TAG, "GAP event=%d (第 %d 个)", event->type, s_ev_count);
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
@@ -352,9 +317,6 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             } else {
                 ESP_LOGI(TAG, "已断开 conn=%u（未知）", h);
             }
-            if (!s_paired) s_pairing_show = 1;
-            s_numcmp = 0;
-            snprintf(s_code, sizeof(s_code), "%s", s_pin);
             start_adv();
             return 0;
         }
@@ -379,42 +341,6 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         case BLE_GAP_EVENT_MTU:
             ESP_LOGI(TAG, "MTU conn=%u value=%d", event->mtu.conn_handle, event->mtu.value);
             return 0;
-        case BLE_GAP_EVENT_PASSKEY_ACTION: {
-            uint16_t h = event->passkey.conn_handle;
-            uint8_t act = event->passkey.params.action;
-            ESP_LOGI(TAG, "PASSKEY_ACTION conn=%u action=%d", h, act);
-            struct ble_sm_io io;
-            memset(&io, 0, sizeof(io));
-            int rc;
-            if (act == BLE_SM_IOACT_DISP) {
-                io.action = BLE_SM_IOACT_DISP;
-                io.passkey = s_pin_num;
-                rc = ble_sm_inject_io(h, &io);
-                s_pairing_show = 1;
-                s_passkey_seen = 1;
-                s_numcmp = 0;
-                snprintf(s_code, sizeof(s_code), "%s", s_pin);
-                ESP_LOGI(TAG, "Passkey Entry：请在手机系统配对框里输入屏上的配对码 %s（inject rc=%d）", s_code, rc);
-            } else if (act == BLE_SM_IOACT_NUMCMP) {
-                /* Numeric Comparison：协议栈给的 numcmp 就是要显示给用户核对的那个数。
-                 * 之前这里盲目 accept、屏上还是固定码 -> 手机弹窗数字与屏上对不上 -> 配对超时失败。 */
-                uint32_t nc = event->passkey.params.numcmp;
-                snprintf(s_code, sizeof(s_code), "%06u", (unsigned)(nc % 1000000u));
-                io.action = BLE_SM_IOACT_NUMCMP;
-                io.numcmp_accept = 1;
-                rc = ble_sm_inject_io(h, &io);
-                s_pairing_show = 1;
-                s_passkey_seen = 1;
-                s_numcmp = 1;
-                ESP_LOGI(TAG, "Numeric Comparison：屏上显示 %s，请核对手机弹窗数字一致后点确认（inject rc=%d）", s_code, rc);
-            } else {
-                io.action = act;
-                rc = ble_sm_inject_io(h, &io);
-                s_passkey_seen = 1;
-                ESP_LOGW(TAG, "未知 passkey action=%d（inject rc=%d）", act, rc);
-            }
-            return 0;
-        }
         case BLE_GAP_EVENT_ENC_CHANGE: {
             uint16_t h = event->enc_change.conn_handle;
             int st = event->enc_change.status;
@@ -422,7 +348,6 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             ESP_LOGI(TAG, "ENC_CHANGE conn=%u status=%d", h, st);
             if (st == 0) {
                 if (c) c->enc = 1;
-                s_pairing_show = 0;
                 if (!s_paired) {
                     s_paired = 1;
                     nvs_handle_t nh;
@@ -440,21 +365,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                     ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
                 }
             } else {
-                ESP_LOGW(TAG, "配对失败/取消 status=%d (%s)", st, sm_err_str(st));
-                if (!s_paired) s_pairing_show = 1;
-                if (!s_paired && !s_justworks) {
-                    /* 一次降级机会：手机不接受我们的 MITM/passkey 方案 -> 改 Just Works 再试一次 */
-                    s_justworks = 1;
-                    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
-                    ble_hs_cfg.sm_mitm = 0;
-                    ESP_LOGW(TAG, "降级 Just Works（io_cap=NO_IO, mitm=0），删旧绑定等手机重连重试");
-                    struct ble_gap_conn_desc d2;
-                    if (ble_gap_conn_find(h, &d2) == 0) {
-                        ble_store_util_delete_peer(&d2.peer_id_addr);
-                    }
-                    s_pairing_show = 0;
-                    start_adv();
-                }
+                ESP_LOGW(TAG, "加解密失败/取消 status=%d (%s)", st, sm_err_str(st));
             }
             return 0;
         }
@@ -505,21 +416,19 @@ static void ble_host_task(void *param)
 
 void ble_init(void)
 {
-    load_pin();
-    s_pairing_show = s_paired ? 0 : 1;
+    load_paired();
 
-    esp_log_level_set("NimBLE", ESP_LOG_DEBUG);   /* 只让 NimBLE 打 debug，其余 INFO */
     ESP_ERROR_CHECK(nimble_port_init());
 
     ble_hs_cfg.sync_cb = ble_on_sync;
     ble_hs_cfg.reset_cb = NULL;
-    /* 链路加密：Just Works 绑定（SC）；应用层再用 6 位码确认"谁能操作" */
+    /* 配对：Just Works（无配对码）—— 链路加密 + 绑定，但没有 MITM 确认 */
     ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;   /* 设备屏显示配对码，手机系统弹框输码 */
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     /* 官方 bleprph 示例：ENC | ID（ID/IRK 必须一起分配，否则部分安卓机型配对会失败） */
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
-    ble_hs_cfg.sm_mitm = 1;
+    ble_hs_cfg.sm_mitm = 0;
     ble_hs_cfg.sm_sc = 1;
 
     ble_svc_gap_device_name_set("E-Badge");
@@ -533,19 +442,19 @@ int ble_connected(void)
     return 0;
 }
 
-int ble_show_pairing(void)
+/* 清除配对：删光 NimBLE 绑定 + 清 NVS 已配对标记（重启后生效） */
+void ble_clear_bonds(void)
 {
-    return (!s_paired) || s_pairing_show;
+    ble_store_clear();
+    s_paired = 0;
+    nvs_handle_t h;
+    if (nvs_open("ebadge", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "paired", 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    ESP_LOGI(TAG, "配对已清除（绑定全删）");
 }
-
-const char *ble_pin(void) { return s_code; }
-
-int ble_dbg_last_ev(void) { return s_ev_last; }
-int ble_dbg_ev_count(void) { return s_ev_count; }
-int ble_dbg_ev_stat(void) { return s_ev_stat; }
-int ble_dbg_sec_rc(void) { return s_sec_rc; }
-
-int ble_pair_numcmp(void) { return s_numcmp; }
 
 void ble_tick(uint32_t now_ms)
 {
@@ -554,7 +463,6 @@ void ble_tick(uint32_t now_ms)
         s_sec_conn = BLE_HS_CONN_HANDLE_NONE;
         if (conn_find(h)) {
             int rc = ble_gap_security_initiate(h);
-            s_sec_rc = rc;
             ESP_LOGI(TAG, "security_initiate conn=%u rc=%d", h, rc);
         }
     }

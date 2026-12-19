@@ -21,7 +21,6 @@ export const PKG = {
 
   SET_TIME: 0x10,
   SET_WEATHER: 0x11,
-  SET_TEXT: 0x12,
   SET_CARD: 0x13,
   SET_CARDS_MASK: 0x14,
   SET_IMG_META: 0x16,
@@ -145,10 +144,6 @@ export function setWeather(obj) {
   return encode(PKG.SET_WEATHER, utf8Encode(JSON.stringify(obj)))
 }
 
-export function setText(obj) {
-  return encode(PKG.SET_TEXT, utf8Encode(JSON.stringify(obj)))
-}
-
 /* 图库切换间隔（秒）。卡片掩码已废弃：payload[0..1] 固定占位，固件只读 [2..3] */
 export function setGalleryInterval(intervalSec) {
   const p = new Uint8Array(4)
@@ -183,13 +178,6 @@ export function setIdle(sec) {
   p[0] = sec & 0xff
   p[1] = (sec >> 8) & 0xff
   return encode(PKG.SET_IDLE, p)
-}
-
-/* 配对：把设备屏上的 6 位码发给设备 */
-
-/* 通知/歌词文本 */
-export function setNotice(text) {
-  return encode(PKG.SET_TEXT, utf8Encode(JSON.stringify({ text: String(text) })))
 }
 
 /* 删除设备上的某张图 */

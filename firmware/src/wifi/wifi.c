@@ -1,5 +1,7 @@
 #include "wifi.h"
 #include "app/app.h"
+#include "ble/ble.h"
+#include "ble/proto.h"
 #include "cards/cards.h"
 
 #include "cJSON.h"
@@ -35,6 +37,14 @@ static uint32_t s_last_fetch = 0;
 static uint32_t s_last_try = 0;
 static uint32_t s_backoff = 5000;
 
+static void report_net(int state, const char *reason)
+{
+    char json[192];
+    snprintf(json, sizeof(json),
+             "{\"state\":%d,\"ssid\":\"%s\",\"reason\":\"%s\"}", state, s_ssid, reason ? reason : "");
+    ble_send(PKG_NET_STATUS, (const uint8_t *)json, (int)strlen(json));
+}
+
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -43,12 +53,19 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_connected = 0;
         s_have_ip = 0;
-        ESP_LOGI(TAG, "Wi-Fi 断开");
+        int rsn = 0;
+        if (data) rsn = ((const wifi_event_sta_disconnected_t *)data)->reason;
+        const char *why = "连接失败";
+        if (rsn == 201) why = "找不到这个 Wi-Fi（检查 SSID / 2.4GHz）";
+        else if (rsn == 15 || rsn == 204 || rsn == 202 || rsn == 2 || rsn == 205) why = "密码错误或认证失败";
+        ESP_LOGI(TAG, "Wi-Fi 断开 reason=%d", rsn);
+        report_net(2, why);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
         s_connected = 1;
         s_have_ip = 1;
         ESP_LOGI(TAG, "拿到 IP " IPSTR, IP2STR(&e->ip_info.ip));
+        report_net(1, "");
     }
 }
 
@@ -116,6 +133,7 @@ void wifi_apply(void)
 {
     load_cfg();
     if (!s_ssid[0]) return;
+    report_net(0, "");   /* 已保存，开始连接 */
     s_last_try = 0;
     s_backoff = 5000;
     s_last_fetch = 0;

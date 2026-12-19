@@ -6,7 +6,7 @@
  *   互动卡：单击=核心动作 · 双击=回菜单
  *
  * 空闲降亮：无操作超过 app_idle_sec() -> 切暗色板（类似息屏待机）
- * 蓝牙未配对时：屏幕上显示 6 位配对码，用户在 App 里输入
+ * 蓝牙配对：Just Works（无配对码），系统/App 发起绑定即可
  */
 #include "app/app.h"
 #include "ble/ble.h"
@@ -33,7 +33,6 @@ static const char *TAG = "ebadge";
 static int s_card = 0;             /* 当前卡 */
 static int s_menu_sel = 0;          /* 菜单选中项 */
 static int s_screen_off = 0;        /* 熄屏 */
-static int s_overlay_last = 0;
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
 
@@ -58,26 +57,6 @@ void ui_set_card(int card_id)
     ESP_LOGI(TAG, "切到卡 %d", card_id);
 }
 
-/* 未配对时显示配对码 */
-static void draw_pairing(void)
-{
-    gfx_fill_rect(0, 60, GFX_W, 120, gfx_color(0x0A, 0x0C, 0x11));
-    gfx_text_cjk_center(76, "蓝牙配对码", gfx_pal_muted());
-    gfx_text_ascii_center(104, ble_pin(), &font_16x32, gfx_pal_accent());
-    if (ble_pair_numcmp()) {
-        gfx_text_cjk_center(150, "核对手机上的数字一致", gfx_pal_muted());
-    } else {
-        gfx_text_cjk_center(150, "在手机蓝牙里输入", gfx_pal_muted());
-    }
-    /* 调试行：ev=最近 GAP 事件号（-1 表示一个都没收到），xN=开机以来事件数。
-     * 手机点配对后看这里：x 还是 0 -> 手机根本没发连接请求；变成 0/1 之类的 -> 手机连上了。 */
-    {
-        char dbg[24];
-        snprintf(dbg, sizeof(dbg), "ev%d s%d x%d r%d", ble_dbg_last_ev(), ble_dbg_ev_stat(), ble_dbg_ev_count(), ble_dbg_sec_rc());
-        gfx_text_ascii_center(176, dbg, &font_8x16, gfx_pal_muted());
-    }
-}
-
 void app_main(void)
 {
     /* 时区必须开机就设：蓝牙对时路径不经过 wifi（否则 localtime 是 UTC，差 8 小时） */
@@ -93,6 +72,8 @@ void app_main(void)
     ble_init();
     wifi_init();
     photo_store_init();
+    /* 没有照片时默认落时钟卡（不落在空图库那张占位页上） */
+    if (photo_count() <= 0) { s_card = 1; ble_set_current_card(s_card); }
 
     /* 冷启动开机动画（约 3 秒，任意按键可跳过） */
     boot_anim_run();
@@ -165,7 +146,7 @@ void app_main(void)
         }
 
         /* ---- 定时推进 ---- */
-        cards_tick(now);
+        if (!menu_is_open()) cards_tick(now);   /* 菜单打开时冻结卡片动画（防止菜单下面还在动） */
         ble_tick(now);
         wifi_tick(now);
 
@@ -173,14 +154,11 @@ void app_main(void)
         if (now - s_last_render >= 100) {
             s_last_render = now;
             if (!s_screen_off) {
-                int overlay = menu_is_open() || ble_show_pairing();
-                if (overlay != s_overlay_last) {
-                    cards_invalidate();
-                    s_overlay_last = overlay;
+                if (menu_is_open()) {
+                    menu_render(s_menu_sel, CARD_COUNT);   /* 菜单整屏覆盖，不再在下面画卡片 */
+                } else {
+                    cards_render(s_card);
                 }
-                cards_render(s_card);
-                if (menu_is_open()) menu_render(s_menu_sel, CARD_COUNT);
-                if (ble_show_pairing()) draw_pairing();
                 gfx_flush();
             }
         }

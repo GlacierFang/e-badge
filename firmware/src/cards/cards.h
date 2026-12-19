@@ -34,7 +34,6 @@ typedef struct {
     int   temp_c;              /* 摄氏度 */
     int   is_day;
     int   moon_phase;          /* 0..100 */
-    char  text[64];            /* 通知/歌词 */
     int   lamp_effect;         /* 0..5 */
     int   lamp_color;          /* RGB565（未取反） */
     int   lamp_brightness;     /* 0..100 */

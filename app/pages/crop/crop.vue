@@ -13,12 +13,12 @@
     </view>
 
     <view class="card">
-      <view class="row between">
+      <view class="row between slider-row">
         <text class="muted">缩放</text>
         <slider class="sl" :value="zoomPct" :min="100" :max="400" @changing="onSlider" @change="onSlider" />
         <text class="accent zh">{{ zoomPct }}%</text>
       </view>
-      <text class="muted">单指拖动、双指捏合；黄圈就是设备圆屏看到的范围。</text>
+      <text class="muted block">单指拖动、双指捏合；黄圈就是设备圆屏看到的范围。</text>
     </view>
 
     <view class="card row between">
@@ -259,7 +259,9 @@ export default {
   pointer-events: none;
 }
 .card { margin-bottom: 12px; }
+.slider-row { min-height: 56px; }
 .sl { flex: 1; margin: 0 12px; }
+.block { display: block; margin-top: 8px; }
 .zh { width: 48px; text-align: right; }
 .btns { margin-top: 4px; }
 .flex { flex: 1; text-align: center; margin: 0 4px; }

@@ -122,5 +122,5 @@ export default {
 .cell.empty { opacity: 0.7; }
 .thumb { width: 96px; height: 96px; }
 .add { border: 2px dashed #333B4A; color: #8A94A6; font-size: 28px; }
-.name { font-size: 11px; display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { font-size: 12px; display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

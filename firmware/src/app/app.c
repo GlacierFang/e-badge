@@ -76,16 +76,6 @@ void ble_on_packet(const proto_pkt_t *pkt)
             if (json_int(json, "moon", &v)) g_state.moon_phase = v;
             break;
         }
-        case PKG_SET_TEXT: {
-            memcpy(json, pkt->payload, (size_t)len);
-            json[len] = 0;
-            char text[64];
-            if (json_str(json, "text", text, sizeof(text)) >= 0) {
-                strncpy(g_state.text, text, sizeof(g_state.text) - 1);
-                g_state.text[sizeof(g_state.text) - 1] = 0;
-            }
-            break;
-        }
         case PKG_SET_CARD: {
             if (pkt->len >= 1) app_set_card(pkt->payload[0]);
             break;
@@ -141,6 +131,7 @@ void ble_on_packet(const proto_pkt_t *pkt)
                 int rc = photo_commit();
                 if (rc == 0) {
                     prog[0] = 1;
+                    cards_invalidate();   /* 重新解码显示（新照片 / 新二维码） */
                     ESP_LOGI(TAG, "图片已保存，共 %d 张", photo_count());
                     ble_send_state();
                 } else {

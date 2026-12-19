@@ -1,4 +1,4 @@
-/* 11 张卡的实现 —— 严格照着 docs/preview/cards_mock.png（2026-12-17 评审通过） */
+/* 10 张卡的实现 —— 严格照着 docs/preview/cards_mock.png（2026-12-17 评审通过） */
 #include "cards.h"
 #include "gfx/gfx.h"
 #include "hal/board.h"
@@ -6,8 +6,13 @@
 #include "cal/cal.h"
 #include "gfx/jpg_draw.h"
 #include "store/photo_store.h"
+#include "ble/ble.h"
 
 #include "esp_log.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs.h"
 #include <esp_timer.h>
 #include <math.h>
 #include <stdio.h>
@@ -19,7 +24,6 @@ app_state_t g_state = {
     .temp_c = 28,
     .is_day = 1,
     .moon_phase = 85,
-    .text = "",
     .lamp_effect = 1,      /* 呼吸 */
     .lamp_color = 0xFFC24B,
     .lamp_brightness = 80,
@@ -27,7 +31,7 @@ app_state_t g_state = {
     .timer_total = 25 * 60,
     .timer_left = 25 * 60,
     .timer_running = 0,
-    .merit = 1024,
+    .merit = 0,
     .city = "",
 };
 
@@ -73,9 +77,10 @@ static void gallery_render(void)
         if (name && jpg_draw_file(name) == 0) { s_gallery_drawn = idx; return; }
     }
     s_gallery_drawn = -1;
-    /* 还没有照片：用卡片图标占位 */
-    gfx_draw_res("card_gallery", 24, 24, 4);
-    gfx_text_ascii_center(214, "JPG 240x240", &font_6x12, gfx_pal_muted());
+    /* 还没有照片：正经占位页 */
+    gfx_draw_res("card_gallery", 96, 78, 1);
+    gfx_text_cjk_center(142, "还没有照片", gfx_pal_fg());
+    gfx_text_cjk_center(172, "用 App 上传", gfx_pal_muted());
 }
 static void gallery_tick(uint32_t now)
 {
@@ -153,9 +158,14 @@ static void weather_render(void)
 /* ---------------- 3 微信二维码 ---------------- */
 static void qr_render(void)
 {
-    gfx_fill_rect(36, 36, 168, 168, gfx_color(0xFF, 0xFF, 0xFF));
-    gfx_draw_res("card_qr", 48, 48, 3);
-    gfx_text_cjk_center(212, "微信扫码", gfx_pal_muted());
+    /* 和相册一样是传图：App 传一张二维码图片 -> 设备存 qr.jpg -> 铺满圆屏显示 */
+    if (photo_has_qr()) {
+        if (jpg_draw_file("qr.jpg") == 0) { s_qr_drawn = 1; return; }
+    }
+    s_qr_drawn = 0;
+    gfx_draw_res("card_qr", 96, 78, 1);
+    gfx_text_cjk_center(142, "还没有二维码", gfx_pal_fg());
+    gfx_text_cjk_center(172, "用 App 上传", gfx_pal_muted());
 }
 
 /* ---------------- 4 电子木鱼 ---------------- */
@@ -174,9 +184,29 @@ static void woodfish_render(void)
     snprintf(m, sizeof(m), "%d", g_state.merit);
     gfx_text_ascii(120, 164, m, &font_8x16, gfx_pal_accent());
 }
+/* 木鱼功德：存 NVS（命名空间 ebadge，键 merit），重启不丢 */
+static void merit_load(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("ebadge", NVS_READONLY, &h) == ESP_OK) {
+        uint32_t v = 0;
+        if (nvs_get_u32(h, "merit", &v) == ESP_OK) g_state.merit = (int)v;
+        nvs_close(h);
+    }
+}
+static void merit_save(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("ebadge", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u32(h, "merit", (uint32_t)g_state.merit);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
 static void woodfish_click(void)
 {
     g_state.merit++;
+    merit_save();
     s_merit_at = (uint32_t)(esp_timer_get_time() / 1000);
 }
 
@@ -218,7 +248,6 @@ static void wheel_render(void)
         int w = gfx_text_cjk_width(wheel_names[k]);
         gfx_text_cjk(cx - w / 2, cy - 8, wheel_names[k], gfx_pal_fg());
     }
-    gfx_text_ascii_center(196, "CLICK SPIN", &font_6x12, gfx_pal_muted());
 }
 static void wheel_click(void)
 {
@@ -283,50 +312,10 @@ static void lamp_render(void)
             gfx_pixel(x, y, c);
         }
     }
-    gfx_text_ascii_center(196, "BREATH", &font_8x16, gfx_color(0x2A, 0x1C, 0x04));
 }
 static void lamp_click(void)
 {
     g_state.lamp_effect = (g_state.lamp_effect + 1) % 6;
-}
-
-/* ---------------- 8 通知 / 歌词（横向滚动带） ---------------- */
-#define NOTIFY_BAND_X 14            /* 左边距 */
-#define NOTIFY_BAND_W 212           /* 可视宽度 = 240 - 14*2 */
-#define NOTIFY_SCROLL_MS 60         /* 每 60ms 移动 1px */
-
-static uint32_t s_notify_at = 0;
-static int      s_notify_off = 0;
-
-static void notify_render(void)
-{
-    gfx_fill_rect(0, 90, GFX_W, 60, gfx_color(0x18, 0x1D, 0x26));
-    if (g_state.text[0]) {
-        int w = gfx_text_cjk_width(g_state.text);
-        if (w <= NOTIFY_BAND_W) {
-            s_notify_off = 0;
-            gfx_text_cjk(NOTIFY_BAND_X + (NOTIFY_BAND_W - w) / 2, 108, g_state.text, gfx_pal_fg());
-        } else {
-            /* 超出宽度就横向滚动：文字从右往左走，走完停 1.5 秒再从头来 */
-            gfx_text_cjk(NOTIFY_BAND_X - s_notify_off, 108, g_state.text, gfx_pal_fg());
-        }
-    } else {
-        s_notify_off = 0;
-        gfx_text_cjk(14, 108, "暂无通知", gfx_pal_muted());
-    }
-    gfx_text_ascii_center(196, "SCROLL BAND", &font_6x12, gfx_pal_muted());
-}
-
-static void notify_tick(uint32_t now)
-{
-    if (!g_state.text[0]) return;
-    int w = gfx_text_cjk_width(g_state.text);
-    if (w <= NOTIFY_BAND_W) return;
-    if (now - s_notify_at < NOTIFY_SCROLL_MS) return;
-    s_notify_at = now;
-    int span = w + 40;          /* 走完 + 40px 停顿 */
-    s_notify_off++;
-    if (s_notify_off > span) s_notify_off = 0;
 }
 
 /* ---------------- 9 倒计时 / 番茄钟 ---------------- */
@@ -422,6 +411,38 @@ static void calendar_render(void)
 }
 
 
+/* ---------------- 9 清除配对（防误触：单击一次进入确认，6 秒内再单击才清） ---------------- */
+static uint32_t s_clear_until = 0;
+static void clearpair_render(void)
+{
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    int armed = (s_clear_until && (int32_t)(s_clear_until - now) > 0);
+    gfx_draw_res("ui_check", 96, 70, 2);
+    if (!armed) {
+        gfx_text_cjk_center(130, "清除配对", gfx_pal_fg());
+        gfx_text_cjk_center(160, "单击继续", gfx_pal_muted());
+    } else {
+        gfx_text_cjk_center(130, "再点一次确认清除", gfx_pal_accent());
+        gfx_text_cjk_center(160, "双击取消", gfx_pal_muted());
+    }
+}
+static void clearpair_click(void)
+{
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    if (!(s_clear_until && (int32_t)(s_clear_until - now) > 0)) {
+        s_clear_until = now + 6000;      /* 6 秒内有效 */
+        return;
+    }
+    s_clear_until = 0;
+    ble_clear_bonds();
+    gfx_clear(gfx_color(0x0A, 0x0C, 0x11));
+    gfx_text_cjk_center(104, "配对已清除", gfx_pal_fg());
+    gfx_text_cjk_center(134, "重启中…", gfx_pal_muted());
+    gfx_flush();
+    vTaskDelay(pdMS_TO_TICKS(900));
+    esp_restart();
+}
+
 /* ---------------- 卡片表 ---------------- */
 
 const card_t g_cards[CARD_COUNT] = {
@@ -432,16 +453,16 @@ const card_t g_cards[CARD_COUNT] = {
     { woodfish_render, NULL,     woodfish_click, NULL, NULL },
     { wheel_render, NULL,        wheel_click,  NULL, NULL },
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
-    { notify_render,notify_tick,  NULL,         NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
+    { clearpair_render, NULL,   clearpair_click, NULL, NULL },
 };
 
 /* ---------------- 菜单（覆盖层） ---------------- */
 static int s_menu_open = 0;
 static const char *menu_labels[CARD_COUNT] = {
     "图库", "时钟", "天气月相", "二维码", "木鱼",
-    "转盘", "氛围灯", "通知歌词", "倒计时", "日历",
+    "转盘", "氛围灯", "倒计时", "日历", "清除配对",
 };
 
 void menu_open(void) { s_menu_open = 1; }
@@ -452,7 +473,7 @@ void menu_render(int sel, int count)
 {
     if (!s_menu_open) return;
     /* 底板 */
-    gfx_fill_rect(0, 40, GFX_W, 156, gfx_color(0x0A, 0x0C, 0x11));
+    gfx_fill_rect(0, 0, GFX_W, GFX_H, gfx_color(0x0A, 0x0C, 0x11));
     /* 光标三角在当前项上方（尖朝下指着它） */
     /* 当前项图标在 x=96..144（中心 120），光标三角 24px 宽 -> 中心对齐 */
     gfx_draw_res("ui_cursor", 120 - 12, 44, 1);
@@ -462,14 +483,14 @@ void menu_render(int sel, int count)
     int xs[3] = { 16, 96, 176 };
     const char *icons[CARD_COUNT] = {
         "card_gallery", "card_clock", "card_weather", "card_qr", "card_woodfish",
-        "card_wheel", "card_lamp", "card_notify", "card_timer", "card_calendar",
+        "card_wheel", "card_lamp", "card_timer", "card_calendar", "ui_check",
     };
     for (int k = 0; k < 3; k++) {
         int id = idx[k];
         if (id < 0) id += count;
         if (id >= count) id -= count;
         if (id < 0 || id >= CARD_COUNT) continue;
-        gfx_draw_res(icons[id], xs[k], 74, 1);
+        gfx_draw_res(icons[id], xs[k], 74, (strcmp(icons[id], "ui_check") == 0) ? 2 : 1);  /* ui_check 是 24x24，2 倍放大到 48x48 */
         int w = gfx_text_cjk_width(menu_labels[id]);
         gfx_text_cjk(xs[k] + 24 - w / 2, 130, menu_labels[id], gfx_pal_fg());
     }
@@ -485,6 +506,7 @@ void menu_render(int sel, int count)
 
 void cards_init(void)
 {
+    merit_load();
     s_gallery_at = esp_timer_get_time() / 1000;
     s_last_tick = s_gallery_at;
     s_gallery_drawn = -1;
@@ -500,6 +522,7 @@ void cards_tick(uint32_t now_ms)
 void cards_invalidate(void)
 {
     s_gallery_drawn = -1;
+    s_qr_drawn = 0;
 }
 
 void cards_render(int card_id)
@@ -509,6 +532,7 @@ void cards_render(int card_id)
         int n = photo_count();
         if (n > 0 && s_gallery_drawn == (s_photo_idx % n)) return;  /* 帧缓冲还是这张图，别重解 */
     }
+    if (card_id == 3 && s_qr_drawn) return;   /* 二维码帧缓冲还是那张，别每帧重解 JPG */
     s_gallery_drawn = -1;
     gfx_clear(COL_BG);
     g_cards[card_id].render();

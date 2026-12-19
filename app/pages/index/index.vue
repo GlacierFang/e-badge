@@ -31,6 +31,7 @@
         </view>
       </view>
       <text v-if="trying" class="accent">{{ connectMsg || '正在连接…' }}</text>
+      <text v-if="connErr" class="warn">{{ connErr }}</text>
     </view>
 
     <!-- 已连接 -->
@@ -43,6 +44,7 @@
 
 <script>
 import { state, savedPair, savePair, connectByDeviceId, connectSaved, findBondedDevice, scan, connectAndBond, onPacket, offPacket } from '../../utils/ble.js'
+import { requestPermissions, blePermissions } from '../../utils/android-perm.js'
 import { startPush } from '../../utils/push.js'
 
 export default {
@@ -57,6 +59,7 @@ export default {
       scanning: false,
       devices: [],
       connectMsg: '',
+      connErr: '',
     }
   },
   created() {
@@ -89,6 +92,8 @@ export default {
       this._autoAt = Date.now()
       this.autoBusy = true
       try {
+        /* Android 12+ 读已绑定设备需要 BLUETOOTH_CONNECT：先申请权限，否则 getBondedDevices() 抛异常被吞掉 -> 误判未绑定 */
+        try { await requestPermissions(blePermissions()) } catch (e2) { /* 权限失败后面会报 */ }
         const b = findBondedDevice()
         if (b) {
           await connectByDeviceId(b.deviceId, b.name)
@@ -100,8 +105,10 @@ export default {
         }
         this.connected = state.connected
         this.deviceName = state.deviceName
+        this.connErr = ''
       } catch (e) {
-        /* 连不上就留在未连接状态，等用户点「搜索设备」 */
+        /* 连不上：把原因显示出来（权限/找不到已绑定/连接失败） */
+        this.connErr = '自动连接失败：' + ((e && (e.errMsg || e.message)) || '未知原因')
       } finally {
         this.autoBusy = false
       }
@@ -134,7 +141,9 @@ export default {
         uni.showToast({ title: '已连接', icon: 'none' })
       } catch (e) {
         this.connectMsg = ''
-        uni.showToast({ title: (e && e.message) || '连接失败', icon: 'none' })
+        const m = (e && (e.errMsg || e.message)) || '连接失败'
+        this.connErr = '连接失败：' + m
+        uni.showToast({ title: m, icon: 'none' })
       } finally {
         this.trying = false
       }
@@ -152,8 +161,8 @@ export default {
 .tip { margin-bottom: 16px; }
 .hint { padding: 20px; }
 .big { display: block; font-size: 18px; margin-bottom: 6px; }
-.btn { margin: 14px 0; padding: 12px; border-radius: 10px; background: #FFC24B; color: #1a1206; text-align: center; font-weight: 600; }
 .devlist { margin-top: 8px; }
 .dev { padding: 12px; border-radius: 10px; background: #22242A; margin-bottom: 8px; display: flex; flex-direction: column; }
 .sub { font-size: 12px; }
+.warn { color: #FF6B6B; display: block; font-size: 12px; margin-top: 8px; }
 </style>
