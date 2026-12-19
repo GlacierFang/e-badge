@@ -17,7 +17,7 @@
     <view class="card">
       <text class="h">首次使用</text>
       <text>1. 用 1208YD 开关开机（长按是熄屏，不是断电）。</text>
-      <text>2. App 首页点「连接设备」，扫到 E-Badge 后连接。</text>
+      <text>2. App 首页点「搜索设备」，在列表里点 E-Badge 连接（App 会拉起系统配对框）。</text>
       <text>3. 设备屏幕会显示 6 位蓝牙配对码，手机系统会弹配对框，输入这个码即可（App 里不需要输码）。</text>
       <text>4. 配对成功后 App 自动推时间和天气；之后每 15 分钟推一次。</text>
       <text class="muted">日常使用不连手机也能跑：时间、天气、图库、所有按键操作都在设备上。</text>
