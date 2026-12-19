@@ -73,7 +73,8 @@ static int s_paired = 0;
 static int s_justworks = 0;      /* 已降级为 Just Works（手机不接受 MITM/passkey） */
 static int s_passkey_seen = 0;
 static int s_ev_last = -1;    /* 最近一个 GAP 事件号（配对页上显示，免盯串口） */
-static int s_ev_count = 0;    /* 开机以来收到的 GAP 事件总数 */   /* 本次连接是否收到过 PASSKEY_ACTION */
+static int s_ev_count = 0;    /* 开机以来收到的 GAP 事件总数 */
+static int s_ev_stat = -1;    /* 最近事件的状态码：connect.status / enc_change.status / disconnect.reason / passkey action */   /* 本次连接是否收到过 PASSKEY_ACTION */
 static int s_pairing_show = 0;
 static uint16_t s_sec_conn = BLE_HS_CONN_HANDLE_NONE;  /* 待发起安全请求的连接 */
 static uint32_t s_last_hb = 0;
@@ -314,6 +315,13 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     (void)arg;
     s_ev_last = (int)event->type;
     s_ev_count++;
+    switch (event->type) {
+    case BLE_GAP_EVENT_CONNECT:        s_ev_stat = event->connect.status; break;
+    case BLE_GAP_EVENT_DISCONNECT:     s_ev_stat = event->disconnect.reason; break;
+    case BLE_GAP_EVENT_ENC_CHANGE:     s_ev_stat = event->enc_change.status; break;
+    case BLE_GAP_EVENT_PASSKEY_ACTION: s_ev_stat = event->passkey.params.action; break;
+    default:                           s_ev_stat = -1; break;
+    }
     ESP_LOGI(TAG, "GAP event=%d (第 %d 个)", event->type, s_ev_count);
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
@@ -545,6 +553,7 @@ const char *ble_pin(void) { return s_code; }
 
 int ble_dbg_last_ev(void) { return s_ev_last; }
 int ble_dbg_ev_count(void) { return s_ev_count; }
+int ble_dbg_ev_stat(void) { return s_ev_stat; }
 
 int ble_pair_numcmp(void) { return s_numcmp; }
 

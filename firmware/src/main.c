@@ -74,7 +74,7 @@ static void draw_pairing(void)
      * 手机点配对后看这里：x 还是 0 -> 手机根本没发连接请求；变成 0/1 之类的 -> 手机连上了。 */
     {
         char dbg[24];
-        snprintf(dbg, sizeof(dbg), "ev %d x%d", ble_dbg_last_ev(), ble_dbg_ev_count());
+        snprintf(dbg, sizeof(dbg), "ev%d s%d x%d", ble_dbg_last_ev(), ble_dbg_ev_stat(), ble_dbg_ev_count());
         gfx_text_ascii_center(176, dbg, &font_8x16, gfx_pal_muted());
     }
 }
