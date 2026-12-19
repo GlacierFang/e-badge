@@ -130,7 +130,7 @@ function afterConnect(deviceId, resolve, reject) {
             if (!w || !n) return reject(new Error('特征不完整'))
             state.writeCharId = w.uuid
             state.notifyCharId = n.uuid
-            uni.notifyBLEDeviceCharacteristics({
+            uni.notifyBLECharacteristicValue({
               deviceId,
               serviceId: svc.uuid,
               characteristicId: n.uuid,
