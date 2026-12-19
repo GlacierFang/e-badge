@@ -2,6 +2,7 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "host/ble_att.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"
@@ -14,6 +15,8 @@ static const ble_uuid16_t UUID_HID_INFO   = BLE_UUID16_INIT(0x2A4A);
 static const ble_uuid16_t UUID_HID_RPTMAP = BLE_UUID16_INIT(0x2A4B);
 static const ble_uuid16_t UUID_HID_RPT    = BLE_UUID16_INIT(0x2A4D);
 static const ble_uuid16_t UUID_HID_SVC    = BLE_UUID16_INIT(0x1812);
+static const ble_uuid16_t UUID_HID_CTRL   = BLE_UUID16_INIT(0x2A4C);   /* HID Control Point (HOGP 必选) */
+static const ble_uuid16_t UUID_HID_RPTREF = BLE_UUID16_INIT(0x2908);   /* Report Reference 描述符 */
 
 /* 报告描述符：Consumer Control 页，5 个用法 */
 static uint8_t HID_REPORT_MAP[] = {
@@ -34,6 +37,7 @@ static uint8_t HID_REPORT_MAP[] = {
 static const uint16_t HID_USAGE[HID_KEY_COUNT] = { 0xE9, 0xEA, 0xB5, 0xB6, 0x1B };
 
 static uint16_t s_report_handle = 0;
+static uint8_t  s_last_report[3] = { 0x01, 0x00, 0x00 };   /* 读 Report 时返回最近一次的值 */
 static uint16_t s_hid_conn = BLE_HS_CONN_HANDLE_NONE;   /* 系统 HID 主机那条连接 */
 static int      s_subscribed = 0;
 static uint32_t s_release_at = 0;
@@ -63,6 +67,7 @@ int hid_on_subscribe(uint16_t conn_handle, uint16_t attr_handle)
 static int send_report(uint16_t usage)
 {
     uint8_t report[3] = { 0x01, (uint8_t)(usage & 0xFF), (uint8_t)(usage >> 8) };
+    memcpy(s_last_report, report, sizeof(report));
     struct os_mbuf *om = ble_hs_mbuf_from_flat(report, sizeof(report));
     if (!om) return -1;
     if (s_hid_conn == BLE_HS_CONN_HANDLE_NONE) return -1;
@@ -116,7 +121,27 @@ static int hid_read_map(uint16_t conn_handle, uint16_t attr_handle,
 static int hid_report_cb(uint16_t conn_handle, uint16_t attr_handle,
                          struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
+    (void)conn_handle; (void)attr_handle; (void)arg;
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+        os_mbuf_append(ctxt->om, s_last_report, sizeof(s_last_report));
+    }
+    return 0;
+}
+
+static int hid_ctrl_cb(uint16_t conn_handle, uint16_t attr_handle,
+                       struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
     (void)conn_handle; (void)attr_handle; (void)ctxt; (void)arg;
+    return 0;
+}
+
+/* Report Reference: Report ID=1, Report Type=1 (Input) */
+static int hid_rptref_cb(uint16_t conn_handle, uint16_t attr_handle,
+                         struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn_handle; (void)attr_handle; (void)arg;
+    static const uint8_t ref[2] = { 0x01, 0x01 };
+    os_mbuf_append(ctxt->om, ref, sizeof(ref));
     return 0;
 }
 
@@ -134,14 +159,27 @@ static const struct ble_gatt_svc_def HID_SVCS[] = {
             {
                 .uuid = &UUID_HID_RPTMAP.u,
                 .access_cb = hid_read_map,
-
-                .flags = BLE_GATT_CHR_F_READ,
+                /* HOGP：Report Map 要加密读 -> 系统连上后读它会自己触发配对/加密 */
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC,
+            },
+            {
+                .uuid = &UUID_HID_CTRL.u,
+                .access_cb = hid_ctrl_cb,
+                .flags = BLE_GATT_CHR_F_WRITE_NO_RSP,
             },
             {
                 .uuid = &UUID_HID_RPT.u,
                 .access_cb = hid_report_cb,
                 .val_handle = &s_report_handle,
-                .flags = BLE_GATT_CHR_F_NOTIFY,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY,
+                .descriptors = (struct ble_gatt_dsc_def[]) {
+                    {
+                        .uuid = &UUID_HID_RPTREF.u,
+                        .att_flags = BLE_ATT_F_READ,
+                        .access_cb = hid_rptref_cb,
+                    },
+                    { 0 },
+                },
             },
             { 0 },
         },
