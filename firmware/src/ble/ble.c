@@ -50,7 +50,6 @@ static const char *sm_err_str(int st)
     default:   return "?";
     }
 }
-}
 
 static const ble_uuid128_t UUID_SVC =
     BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x10,
