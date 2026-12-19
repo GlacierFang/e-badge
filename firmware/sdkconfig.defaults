@@ -33,7 +33,10 @@ CONFIG_FATFS_MAX_LFN=255
 
 # 蓝牙安全：系统配对（Passkey Entry）+ 绑定持久化
 CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
-CONFIG_BT_NIMBLE_SM_SC=y
+# 关掉 LE Secure Connections：SC 下 Android 走 Numeric Comparison（手机显示数字让你核对），
+# 与我们「设备屏显 6 位码 -> 用户在手机系统输入框里输入」的流程不符。
+# 只留 Legacy -> Android 走 Passkey Entry：设备显示，手机弹输入框。
+CONFIG_BT_NIMBLE_SM_SC=n
 CONFIG_BT_NIMBLE_SM_LEGACY=y
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
 CONFIG_BT_NIMBLE_MAX_BONDS=3

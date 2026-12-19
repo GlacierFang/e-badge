@@ -523,7 +523,7 @@ void ble_init(void)
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_mitm = 1;
-    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_sc = 0;   /* 只走 Legacy：手机弹「输入配对码」框 */
 
     ble_svc_gap_device_name_set("E-Badge");
     nimble_port_freertos_init(ble_host_task);
