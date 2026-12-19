@@ -22,7 +22,12 @@
     <!-- 未连接：搜索 → 点设备 → App 发起系统配对（弹输入配对码框）→ 连接 -->
     <view v-if="!connected" class="card hint">
       <text class="big">未连接</text>
-      <text class="muted">点「搜索设备」→ 选中 E-Badge → 手机系统弹出配对框，请输入设备屏幕上显示的 6 位配对码。</text>
+      <text class="muted">点「搜索设备」→ 选中 E-Badge → 自动完成配对并连接（不需要输配对码）。</text>
+      <view v-if="bondStale" class="stale">
+        <text class="warn">手机里的 E-Badge 绑定已失效（设备端清过配对）。</text>
+        <text class="muted">请到系统蓝牙里「忽略/取消保存」E-Badge，再回来点「搜索设备」重新连接。</text>
+        <view class="btn ghost" @click="openBtSettings">打开系统蓝牙设置</view>
+      </view>
       <view class="btn" @click="doScan">{{ scanning ? '搜索中…' : '搜索设备' }}</view>
       <view v-if="devices.length" class="devlist">
         <view v-for="d in devices" :key="d.deviceId" class="dev" @click="doConnect(d)">
@@ -43,8 +48,8 @@
 </template>
 
 <script>
-import { state, savedPair, savePair, connectByDeviceId, connectSaved, findBondedDevice, scan, connectAndBond, onPacket, offPacket } from '../../utils/ble.js'
-import { requestPermissions, blePermissions } from '../../utils/android-perm.js'
+import { state, savedPair, savePair, clearPair, connectByDeviceId, connectSaved, findBondedDevice, scan, connectAndBond, onPacket, offPacket } from '../../utils/ble.js'
+import { requestPermissions, blePermissions, openBluetoothSettings } from '../../utils/android-perm.js'
 import { startPush } from '../../utils/push.js'
 
 export default {
@@ -60,6 +65,7 @@ export default {
       devices: [],
       connectMsg: '',
       connErr: '',
+      bondStale: false,
     }
   },
   created() {
@@ -79,6 +85,9 @@ export default {
     if (!this.connected && !this.autoBusy) this.tryAutoConnect()
   },
   methods: {
+    openBtSettings() {
+      openBluetoothSettings()
+    },
     openHelp() {
       uni.navigateTo({ url: '/pages/help/help' })
     },
@@ -95,6 +104,7 @@ export default {
         /* Android 12+ 读已绑定设备需要 BLUETOOTH_CONNECT：先申请权限，否则 getBondedDevices() 抛异常被吞掉 -> 误判未绑定 */
         try { await requestPermissions(blePermissions()) } catch (e2) { /* 权限失败后面会报 */ }
         const b = findBondedDevice()
+        this._bondedTried = !!b
         if (b) {
           await connectByDeviceId(b.deviceId, b.name)
           savePair({ deviceId: b.deviceId, name: b.name })
@@ -109,6 +119,7 @@ export default {
       } catch (e) {
         /* 连不上：把原因显示出来（权限/找不到已绑定/连接失败） */
         this.connErr = '自动连接失败：' + ((e && (e.errMsg || e.message)) || '未知原因')
+        if (this._bondedTried) { this.bondStale = true; this.connErr = ''; clearPair() }
       } finally {
         this.autoBusy = false
       }
@@ -133,6 +144,7 @@ export default {
       this.connectMsg = '正在触发系统配对…'
       try {
         await connectAndBond(d.deviceId, d.name)
+        this.bondStale = false
         this.connected = state.connected
         this.deviceName = state.deviceName || d.name
         savePair({ deviceId: d.deviceId, name: this.deviceName })
@@ -142,7 +154,8 @@ export default {
       } catch (e) {
         this.connectMsg = ''
         const m = (e && (e.errMsg || e.message)) || '连接失败'
-        this.connErr = '连接失败：' + m
+        if (this._bondedTried) { this.bondStale = true; this.connErr = '' }
+        else this.connErr = '连接失败：' + m
         uni.showToast({ title: m, icon: 'none' })
       } finally {
         this.trying = false
@@ -165,4 +178,6 @@ export default {
 .dev { padding: 12px; border-radius: 10px; background: #22242A; margin-bottom: 8px; display: flex; flex-direction: column; }
 .sub { font-size: 12px; }
 .warn { color: #FF6B6B; display: block; font-size: 12px; margin-top: 8px; }
+.stale { margin-top: 10px; }
+.stale .muted { display: block; font-size: 12px; margin-top: 4px; }
 </style>

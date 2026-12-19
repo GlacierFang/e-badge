@@ -407,7 +407,7 @@ export function createBond(deviceId) {
   } catch (e) { return false }
 }
 
-export function waitBond(deviceId, timeoutMs = 120000) {
+export function waitBond(deviceId, timeoutMs = 30000) {
   return new Promise(resolve => {
     const t0 = Date.now()
     const tick = () => {
@@ -430,7 +430,7 @@ export async function connectAndBond(deviceId, name) {
   await openAdapter()
   if (bondState(deviceId) !== 12) {
     if (!createBond(deviceId)) throw new Error('无法触发系统配对')
-    const ok = await waitBond(deviceId, 120000)
+    const ok = await waitBond(deviceId, 30000)
     if (!ok) throw new Error('配对未完成：请在系统弹框里输入设备屏上的 6 位配对码')
   }
   return connectByDeviceId(deviceId, name)
