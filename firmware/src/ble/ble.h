@@ -24,6 +24,7 @@ int  ble_pair_numcmp(void);
 int  ble_dbg_last_ev(void);
 int  ble_dbg_ev_count(void);
 int  ble_dbg_ev_stat(void);
+int  ble_dbg_sec_rc(void);
 
 /* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */
 int ble_send(uint8_t type, const uint8_t *payload, int len);

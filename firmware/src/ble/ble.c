@@ -74,7 +74,8 @@ static int s_justworks = 0;      /* 已降级为 Just Works（手机不接受 MI
 static int s_passkey_seen = 0;
 static int s_ev_last = -1;    /* 最近一个 GAP 事件号（配对页上显示，免盯串口） */
 static int s_ev_count = 0;    /* 开机以来收到的 GAP 事件总数 */
-static int s_ev_stat = -1;    /* 最近事件的状态码：connect.status / enc_change.status / disconnect.reason / passkey action */   /* 本次连接是否收到过 PASSKEY_ACTION */
+static int s_ev_stat = -1;
+static int s_sec_rc = -99;    /* 最近一次 ble_gap_security_initiate 的返回码 */    /* 最近事件的状态码：connect.status / enc_change.status / disconnect.reason / passkey action */   /* 本次连接是否收到过 PASSKEY_ACTION */
 static int s_pairing_show = 0;
 static uint16_t s_sec_conn = BLE_HS_CONN_HANDLE_NONE;  /* 待发起安全请求的连接 */
 static uint32_t s_last_hb = 0;
@@ -554,6 +555,7 @@ const char *ble_pin(void) { return s_code; }
 int ble_dbg_last_ev(void) { return s_ev_last; }
 int ble_dbg_ev_count(void) { return s_ev_count; }
 int ble_dbg_ev_stat(void) { return s_ev_stat; }
+int ble_dbg_sec_rc(void) { return s_sec_rc; }
 
 int ble_pair_numcmp(void) { return s_numcmp; }
 
@@ -564,6 +566,7 @@ void ble_tick(uint32_t now_ms)
         s_sec_conn = BLE_HS_CONN_HANDLE_NONE;
         if (conn_find(h)) {
             int rc = ble_gap_security_initiate(h);
+            s_sec_rc = rc;
             ESP_LOGI(TAG, "security_initiate conn=%u rc=%d", h, rc);
         }
     }
