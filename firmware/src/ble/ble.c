@@ -287,15 +287,13 @@ static void start_adv(void)
     /* 规范：DISC_GEN 与 DISC_LTD 不能同时置位；C3 是纯 BLE 芯片必须带 BREDR_UNSUP，
      * 否则部分安卓机把它当双模设备 -> 系统设置里配对异常/超时 */
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-    /* 保留 0x1812（HID 服务 UUID）：系统蓝牙要它才把设备当输入设备（兼容性） */
-    fields.uuids16 = uuids16;
-    fields.num_uuids16 = 1;
-    fields.uuids16_is_complete = 1;
+    /* 差分实验（2026-12-19）：广播里**不放** HID UUID(0x1812) 与 appearance——
+     * 手机上带 0x1812/appearance 时系统设置会把它当 HID 输入设备走 HID 档案配对，
+     * 先排除这条路径。HID 服务本身仍注册在 GATT 表里（遥控器功能不受影响）。 */
+    (void)uuids16;
     fields.name = (uint8_t *)name;
     fields.name_len = (uint8_t)strlen(name);
     fields.name_is_complete = 1;
-    fields.appearance_is_present = 1;
-    fields.appearance = 0x03C0;   /* Generic HID */
     fields.tx_pwr_lvl_is_present = 1;
     fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
     int rc = ble_gap_adv_set_fields(&fields);
@@ -509,6 +507,7 @@ void ble_init(void)
     load_pin();
     s_pairing_show = s_paired ? 0 : 1;
 
+    esp_log_level_set("NimBLE", ESP_LOG_DEBUG);   /* 只让 NimBLE 打 debug，其余 INFO */
     ESP_ERROR_CHECK(nimble_port_init());
 
     ble_hs_cfg.sync_cb = ble_on_sync;
