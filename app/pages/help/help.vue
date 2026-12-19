@@ -51,9 +51,8 @@
     </view>
 
     <view class="card">
-      <text class="t-title">木鱼 / 转盘 / 氛围灯</text>
+      <text class="t-title">木鱼 / 氛围灯</text>
       <text class="t-sub">· 木鱼：单击 +1 功德（功德数会保存，重启不丢）。</text>
-      <text class="t-sub">· 转盘：单击起转，选项固定为 火锅 / 鸡腿 / 再来 / 睡觉 / 摸鱼。</text>
       <text class="t-sub">· 氛围灯：单击换效果（纯色/呼吸/跑马/渐变/彩虹/脉冲）；颜色亮度在 App「卡片」页配置。</text>
     </view>
 
