@@ -193,8 +193,11 @@ void lcd_blit_full(const uint16_t *pixels)
     for (int y = 0; y < LCD_HEIGHT; y++) {
         const uint16_t *src = &pixels[y * LCD_WIDTH];
         for (int i = 0; i < LCD_WIDTH; i++) {
-            line[i * 2] = (uint8_t)(src[i] >> 8);
-            line[i * 2 + 1] = (uint8_t)(src[i] & 0xFF);
+            /* 实测这块屏 0x21 反显没生效（显示成负片）—— 刷出时统一取反一次：
+             * 帧缓冲里存的是“已补偿”的 0xFFFF-D，这里再取反回 D，面板直接出正色。 */
+            uint16_t v = (uint16_t)(0xFFFF - src[i]);
+            line[i * 2] = (uint8_t)(v >> 8);
+            line[i * 2 + 1] = (uint8_t)(v & 0xFF);
         }
         lcd_data(line, sizeof(line));
     }
