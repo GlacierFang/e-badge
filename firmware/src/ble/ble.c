@@ -399,14 +399,7 @@ static void ble_on_sync(void)
     if (rc != 0) { ESP_LOGE(TAG, "infer_auto rc=%d", rc); return; }
     /* 首选 MTU 拉大：App 请求 512 时直接接受 */
     ble_att_set_preferred_mtu(512);
-    /* GAP / GATT 基本服务（0x1800 / 0x1801）—— 对照 IDF bleprph 示例 */
-    ble_svc_gap_init();
-    ble_svc_gatt_init();
-    rc = ble_gatts_count_cfg(GATT_SVCS);
-    if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
-    rc = ble_gatts_add_svcs(GATT_SVCS);
-    if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
-    ESP_LOGI(TAG, "GATT 就绪，开始广播");
+    ESP_LOGI(TAG, "主机就绪，开始广播");
     start_adv();
 }
 
@@ -434,6 +427,16 @@ void ble_init(void)
     ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_mitm = 0;
     ble_hs_cfg.sm_sc = 1;
+
+    /* 服务注册必须在 nimble_port_freertos_init 之前（ble_hs_start → ble_gatts_start 会先冻结服务表；
+     * 放在 sync 回调里就太晚了：服务表空 → 远端服务发现返回空列表） */
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    int rc = ble_gatts_count_cfg(GATT_SVCS);
+    if (rc != 0) { ESP_LOGE(TAG, "count_cfg rc=%d", rc); return; }
+    rc = ble_gatts_add_svcs(GATT_SVCS);
+    if (rc != 0) { ESP_LOGE(TAG, "add_svcs rc=%d", rc); return; }
+    ESP_LOGI(TAG, "GATT 服务已注册");
 
     ble_svc_gap_device_name_set("E-Badge");
     nimble_port_freertos_init(ble_host_task);
