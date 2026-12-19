@@ -356,3 +356,70 @@ export function disconnect() {
   uni.closeBLEConnection({ deviceId: state.deviceId, fail: () => {} })
   state.connected = false
 }
+/* ---------- 由 App 发起系统配对 ----------
+ * 安卓「系统设置里点配对」不会连我们的设备（实测华为完全不发连接请求），
+ * 所以改由 App 调 BluetoothDevice.createBond()：系统弹出 6 位配对码输入框，
+ * 用户输入设备屏上显示的码，绑定完成后再建 GATT 连接。
+ */
+function androidBondDevice(deviceId) {
+  // #ifdef APP-PLUS
+  try {
+    const BluetoothAdapter = plus.android.importClass('android.bluetooth.BluetoothAdapter')
+    const adapter = BluetoothAdapter.getDefaultAdapter()
+    if (!adapter) return null
+    plus.android.importClass(adapter)
+    const d = adapter.getRemoteDevice(deviceId)
+    if (d) {
+      plus.android.importClass('android.bluetooth.BluetoothDevice')
+      plus.android.importClass(d)
+    }
+    return d
+  } catch (e) { return null }
+  // #endif
+  return null
+}
+
+export function bondState(deviceId) {
+  const d = androidBondDevice(deviceId)
+  if (!d) return -1
+  try { return d.getBondState() } catch (e) { return -1 }
+}
+
+export function createBond(deviceId) {
+  const d = androidBondDevice(deviceId)
+  if (!d) return false
+  try {
+    if (d.getBondState() === 12) return true   /* BOND_BONDED */
+    return !!d.createBond()
+  } catch (e) { return false }
+}
+
+export function waitBond(deviceId, timeoutMs = 120000) {
+  return new Promise(resolve => {
+    const t0 = Date.now()
+    const tick = () => {
+      if (bondState(deviceId) === 12) return resolve(true)
+      if (Date.now() - t0 > timeoutMs) return resolve(false)
+      setTimeout(tick, 500)
+    }
+    tick()
+  })
+}
+
+/* 连接 + 系统配对：App 发起绑定 -> 用户输入屏上 6 位码 -> 绑定完成 -> 建 GATT 连接 */
+export async function connectAndBond(deviceId, name) {
+  const pr = await requestPermissions(blePermissions())
+  if (!pr.granted.length && (pr.deniedPresent.length || pr.deniedAlways.length)) {
+    throw new Error(pr.deniedAlways.length
+      ? '蓝牙权限被永久拒绝：到 系统设置→应用→小徽章→权限 打开「附近设备」'
+      : '需要「附近设备」权限才能连接设备')
+  }
+  await openAdapter()
+  if (bondState(deviceId) !== 12) {
+    if (!createBond(deviceId)) throw new Error('无法触发系统配对')
+    const ok = await waitBond(deviceId, 120000)
+    if (!ok) throw new Error('配对未完成：请在系统弹框里输入设备屏上的 6 位配对码')
+  }
+  return connectByDeviceId(deviceId, name)
+}
+
