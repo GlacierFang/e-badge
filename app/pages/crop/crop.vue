@@ -45,7 +45,7 @@
 import { send, sendOnce, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
-import { readFileBytes, copyFile, toAbsolutePath } from '../../utils/file.js'
+import { readFileBytes, copyFile, toAbsolutePath, compressToBytes } from '../../utils/file.js'
 
 const W = 240
 function dist2(dx, dy) { return Math.sqrt(dx * dx + dy * dy) }
@@ -238,14 +238,7 @@ export default {
         .then(bytes => {
           clearTimeout(this._readTimer)
           console.log('[ebadge][crop] readFile 成功，字节数 ' + bytes.length)
-          if (!bytes.length) throw new Error('读到的图片是空的')
-          const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
-          const meta = { name, size: bytes.length, crc32: crc32(bytes) }
-          return sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
-            .then(() => {
-              console.log('[ebadge][crop] SET_IMG_META 已发出')
-              this.chunk(bytes, name)
-            })
+          this.sendBytes(bytes)
         })
         .catch(e => {
           clearTimeout(this._readTimer)
@@ -253,10 +246,40 @@ export default {
           this.fail((e && (e.message || e.errMsg)) || '下发失败')
         })
     },
-    /* 最后兜底：uni.compressImage 把原图压成 240x240 再下发 */
+    /* 字节 -> 发元数据 -> 分片 */
+    sendBytes(bytes) {
+      if (!bytes || !bytes.length) {
+        this.fail('读到的图片是空的')
+        return
+      }
+      console.log('[ebadge][crop] 准备下发，字节数 ' + bytes.length)
+      const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
+      const meta = { name, size: bytes.length, crc32: crc32(bytes) }
+      sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
+        .then(() => {
+          console.log('[ebadge][crop] SET_IMG_META 已发出')
+          this.chunk(bytes, name)
+        })
+        .catch(e => {
+          console.log('[ebadge][crop] SET_IMG_META 失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.fail(e.message || '下发失败')
+        })
+    },
+    /* 最后兜底：native 直接压**原图**（plus.zip.compressImage 是图片压缩 API，
+     * 读系统相册原图是它的本职，比读 canvas 导出的临时文件可靠得多）。 */
     exportViaCompress() {
       if (this._exported2) return
       this._exported2 = true
+      console.log('[ebadge][crop] 兜底：native 直接压原图')
+      compressToBytes(this.src)
+        .then(bytes => this.sendBytes(bytes))
+        .catch(e => {
+          console.log('[ebadge][crop] native 压原图失败，改用 uni.compressImage：' + ((e && e.message) || e))
+          this.exportViaUniCompress()
+        })
+    },
+    /* 再兜底：uni.compressImage 把原图压成 240x240 再下发 */
+    exportViaUniCompress() {
       uni.compressImage({
         src: this.src,
         quality: 85,
@@ -273,14 +296,7 @@ export default {
       readFileBytes(toAbsolutePath(path))
         .then(bytes => {
           console.log('[ebadge][crop] compressImage 路径读取成功，字节数 ' + bytes.length)
-          if (!bytes.length) throw new Error('读到的图片是空的')
-          const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
-          const meta = { name, size: bytes.length, crc32: crc32(bytes) }
-          return sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
-            .then(() => {
-              console.log('[ebadge][crop] SET_IMG_META 已发出')
-              this.chunk(bytes, name)
-            })
+          this.sendBytes(bytes)
         })
         .catch(e => {
           console.log('[ebadge][crop] compressImage 路径也失败：' + ((e && (e.errMsg || e.message)) || e))

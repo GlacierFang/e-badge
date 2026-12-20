@@ -102,30 +102,50 @@ export function readFileBytes(path) {
 
 /* A) plus.zip.compressImage —— native 层读文件，直接给 base64 */
 export function compressToBytes(path, quality) {
-  return withTimeout(new Promise((resolve, reject) => {
-    if (typeof plus === 'undefined' || !plus || !plus.zip || !plus.zip.compressImage) {
-      reject(new Error('当前不是 App 端（无 plus.zip.compressImage）'))
-      return
+  /* src 形式穷举：绝对路径 / file:// 前缀 / 原始路径。
+   * 之前只用一种形式时它会**静默不回调**（超时），所以每种都单独试并带超时。 */
+  const forms = []
+  const abs = toAbsolutePath(path)
+  if (abs) forms.push(abs)
+  if (path.indexOf('file://') !== 0) forms.push('file://' + path)
+  if (abs && abs.indexOf('file://') !== 0) forms.push('file://' + abs)
+  if (forms.indexOf(path) < 0) forms.push(path)
+
+  const tryForm = (i) => {
+    if (i >= forms.length) {
+      return Promise.reject(new Error('compressImage 所有 src 形式都失败'))
     }
-    try {
-      plus.zip.compressImage({
-        src: path,
-        quality: quality || 85,
-        success: e => {
-          const b = dataUrlToBytes((e && e.target) || '')
-          if (b && b.length) {
-            console.log('[ebadge][file] A compressImage 读取成功，' + b.length + ' 字节')
-            resolve(b)
-          } else {
-            reject(new Error('compressImage 结果转换后是空的'))
-          }
-        },
-        fail: e => reject(new Error('compressImage 失败：' + ((e && e.message) || e))),
-      })
-    } catch (e) {
-      reject(new Error('plus.zip 调用失败：' + ((e && e.message) || e)))
-    }
-  }), 5000, 'compressImage')
+    const src = forms[i]
+    console.log('[ebadge][file] compressImage 尝试 src=' + src)
+    return withTimeout(new Promise((resolve, reject) => {
+      if (typeof plus === 'undefined' || !plus || !plus.zip || !plus.zip.compressImage) {
+        reject(new Error('当前不是 App 端（无 plus.zip.compressImage）'))
+        return
+      }
+      try {
+        plus.zip.compressImage({
+          src: src,
+          quality: quality || 85,
+          success: e => {
+            const b = dataUrlToBytes((e && e.target) || '')
+            if (b && b.length) {
+              console.log('[ebadge][file] A compressImage 读取成功，' + b.length + ' 字节')
+              resolve(b)
+            } else {
+              reject(new Error('compressImage 结果转换后是空的'))
+            }
+          },
+          fail: e => reject(new Error('compressImage 失败：' + ((e && e.message) || e))),
+        })
+      } catch (e) {
+        reject(new Error('plus.zip 调用失败：' + ((e && e.message) || e)))
+      }
+    }), 4000, 'compressImage(' + src + ')').catch(e => {
+      console.log('[ebadge][file] compressImage src=' + src + ' 失败：' + ((e && e.message) || e))
+      return tryForm(i + 1)
+    })
+  }
+  return tryForm(0)
 }
 
 /* B/C) plus.io：先 readAsDataURL，再 plus.io.FileReader */
@@ -151,32 +171,23 @@ function readByPlusIo(path) {
       plus.io.resolveLocalFileSystemURL(path, entry => {
         try {
           entry.file(file => {
-            /* B) readAsDataURL —— HTML5+ File 的读法 */
-            if (file && typeof file.readAsDataURL === 'function') {
-              try {
-                file.readAsDataURL(
-                  dataUrl => {
-                    const b = dataUrlToBytes(dataUrl)
-                    if (b && b.length) {
-                      console.log('[ebadge][file] B readAsDataURL 读取成功，' + b.length + ' 字节')
-                      resolve(b)
-                    } else {
-                      tryReader(file, resolve, reject)
-                    }
-                  },
-                  e => {
-                    console.log('[ebadge][file] B readAsDataURL 失败，改用 C：' + ((e && e.message) || e))
-                    tryReader(file, resolve, reject)
-                  }
-                )
-                return
-              } catch (e) {
-                console.log('[ebadge][file] B readAsDataURL 调用失败，改用 C：' + ((e && e.message) || e))
-              }
-            } else {
-              console.log('[ebadge][file] B 不可用（File 没有 readAsDataURL），改用 C')
+            /* 穷举各种组合：
+             *   读的对象：FileEntry(entry) 或 File(file)
+             *   读的方法：readAsArrayBuffer 或 readAsDataURL
+             * 事实：File 上**没有** readAsDataURL；
+             *       plus.io.FileReader 的 readAsArrayBuffer 传 **FileEntry** 才有效，
+             *       传 File 会**静默不回调**（不报错，就是不来）——
+             *       所以每种组合都必须带超时，否则链子卡死。 */
+            const combos = []
+            if (entry) {
+              combos.push({ obj: entry, objName: 'FileEntry', m: 'readAsArrayBuffer', as: 'bytes' })
+              combos.push({ obj: entry, objName: 'FileEntry', m: 'readAsDataURL', as: 'b64' })
             }
-            tryReader(file, resolve, reject)
+            if (file) {
+              combos.push({ obj: file, objName: 'File', m: 'readAsArrayBuffer', as: 'bytes' })
+              combos.push({ obj: file, objName: 'File', m: 'readAsDataURL', as: 'b64' })
+            }
+            tryCombos(combos, 0, resolve, reject)
           }, e => reject(new Error('打开文件失败：' + ((e && e.message) || e))))
         } catch (e) {
           reject(new Error('entry.file 失败：' + ((e && e.message) || e)))
@@ -188,27 +199,68 @@ function readByPlusIo(path) {
   })
 }
 
-/* C) plus.io.FileReader */
-function tryReader(file, resolve, reject) {
+/* 依次尝试各组合，每种 2.5 秒超时（静默不回调也要能往下走） */
+function tryCombos(combos, idx, resolve, reject) {
+  if (idx >= combos.length) {
+    reject(new Error('所有 plus 读法组合都失败'))
+    return
+  }
+  const c = combos[idx]
+  const label = c.objName + '.' + c.m
   if (!plus.io || !plus.io.FileReader) {
     reject(new Error('没有 plus.io.FileReader'))
     return
   }
+  let done = false
+  const finish = (fn, v) => { if (!done) { done = true; fn(v) } }
+  const timer = setTimeout(() => {
+    if (done) return
+    done = true
+    console.log('[ebadge][file] 组合 ' + label + ' 超时（2.5s 无回调），试下一个')
+    tryCombos(combos, idx + 1, resolve, reject)
+  }, 2500)
   try {
     const reader = new plus.io.FileReader()
     reader.onload = e => {
-      const b = toBytes(e && e.target ? e.target.result : null)
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      const raw = e && e.target ? e.target.result : null
+      const b = c.as === 'b64' ? dataUrlToBytes(raw) : toBytes(raw)
       if (b && b.length) {
-        console.log('[ebadge][file] C plus.io.FileReader 读取成功，' + b.length + ' 字节')
+        console.log('[ebadge][file] 组合 ' + label + ' 读取成功，' + b.length + ' 字节')
         resolve(b)
       } else {
-        reject(new Error('FileReader 结果是空的'))
+        console.log('[ebadge][file] 组合 ' + label + ' 结果是空的，试下一个')
+        tryCombos(combos, idx + 1, resolve, reject)
       }
     }
-    reader.onerror = e => reject(new Error('FileReader 出错：' + ((e && e.message) || e)))
-    reader.readAsArrayBuffer(file)
+    reader.onerror = e => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      console.log('[ebadge][file] 组合 ' + label + ' 出错：' + ((e && e.message) || e) + '，试下一个')
+      tryCombos(combos, idx + 1, resolve, reject)
+    }
+    reader.onloadend = () => {
+      /* 有些实现只在 onloadend 给结果；若 onload 没来过，这里兜一下 */
+      if (done) return
+      const raw = reader.result
+      const b = c.as === 'b64' ? dataUrlToBytes(raw) : toBytes(raw)
+      if (b && b.length) {
+        done = true
+        clearTimeout(timer)
+        console.log('[ebadge][file] 组合 ' + label + '（onloadend）读取成功，' + b.length + ' 字节')
+        resolve(b)
+      }
+    }
+    reader[c.m](c.obj)
   } catch (e) {
-    reject(new Error('plus.io.FileReader 调用失败：' + ((e && e.message) || e)))
+    if (done) return
+    done = true
+    clearTimeout(timer)
+    console.log('[ebadge][file] 组合 ' + label + ' 调用失败：' + ((e && e.message) || e) + '，试下一个')
+    tryCombos(combos, idx + 1, resolve, reject)
   }
 }
 
