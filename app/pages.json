@@ -38,10 +38,10 @@
     }
   ],
   "tabBar": {
-    "color": "#8E919B",
-    "selectedColor": "#FFC24B",
-    "backgroundColor": "#18191C",
-    "borderStyle": "black",
+    "color": "#A8A0B6",
+    "selectedColor": "#D9982C",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/index/index",
@@ -57,7 +57,7 @@
       },
       {
         "pagePath": "pages/cards/cards",
-        "text": "卡片",
+        "text": "灯效",
         "iconPath": "static/icons/tab/tab_cards.png",
         "selectedIconPath": "static/icons/tab/tab_cards_on.png"
       },
@@ -71,9 +71,9 @@
   },
   "globalStyle": {
     "navigationBarTitleText": "小徽章",
-    "navigationBarBackgroundColor": "#0F1012",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#0F1012",
-    "backgroundTextStyle": "dark"
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#FBF7F4",
+    "backgroundTextStyle": "light"
   }
 }

@@ -1,22 +1,32 @@
 <template>
   <view class="page">
-    <!-- 氛围灯 -->
     <view class="card">
       <text class="t-title">氛围灯</text>
-      <text class="t-tiny">颜色和亮度在这里设；设备上单击只切换效果（纯色 / 呼吸 / 跑马 / 渐变 / 彩虹 / 脉冲）。彩虹走自带色相环，不吃这里的颜色。</text>
+      <text class="t-tiny">颜色和亮度在这里设；设备上单击只切换效果。彩虹走自带色相环，不吃这里的颜色。</text>
+
+      <!-- 效果 -->
       <view class="row effects">
         <text v-for="(e, i) in effects" :key="i" class="chip"
               :class="{ on: effect === i }" @click="pickEffect(i)">{{ e.name }}</text>
       </view>
+
+      <!-- 颜色 -->
+      <text class="t-sub mt">颜色</text>
       <view class="row swatches">
-        <view v-for="c in colors" :key="c" class="sw" :style="{ background: c }" @click="pickColor(c)"></view>
+        <view v-for="c in colors" :key="c" class="sw" :style="{ background: c }"
+             :class="{ on: color === c }" @click="pickColor(c)"></view>
       </view>
-      <view class="row between">
+
+      <!-- 亮度 -->
+      <view class="row between mt">
         <text class="t-sub">亮度</text>
-        <slider :value="brightness" :min="10" :max="100" class="sl" @change="onBrightness" />
         <text class="accent num">{{ brightness }}</text>
       </view>
-      <text class="t-tiny">设备没连上时这里改不动；连上后再点一次即可。</text>
+      <slider :value="brightness" :min="10" :max="100" class="sl" @change="onBrightness" />
+    </view>
+
+    <view class="card">
+      <text class="t-tiny">没连上时这里的设置不会生效；连上后会自动重新推送一次。</text>
     </view>
   </view>
 </template>
@@ -37,7 +47,7 @@ export default {
         { name: '纯色', v: 0 }, { name: '呼吸', v: 1 }, { name: '跑马', v: 2 },
         { name: '渐变', v: 3 }, { name: '彩虹', v: 4 }, { name: '脉冲', v: 5 },
       ],
-      colors: ['#FFC24B', '#4ADE80', '#60A5FA', '#F472B6', '#FFFFFF', '#FF6B6B'],
+      colors: ['#FFC24B', '#7FD6B0', '#8FB8F0', '#FFA8C0', '#FFFFFF', '#FF9B9B'],
     }
   },
   onShow() {
@@ -109,15 +119,19 @@ export default {
 
 <style scoped>
 .page { padding: 16px; }
-.card { margin-bottom: 16px; }
-.effects { margin-top: 12px; flex-wrap: wrap; }
+.mt { margin-top: 14px; }
+.effects { margin-top: 16px; flex-wrap: wrap; }
 .chip {
-  padding: 6px 12px; margin: 0 8px 8px 0; border-radius: 14px;
-  background: #22242A; color: #8E919B; font-size: 13px;
+  padding: 8px 14px; margin: 0 8px 8px 0; border-radius: 18px;
+  background: #F4EFF6; color: #8C849C; font-size: 13px;
 }
-.chip.on { background: #FFC24B; color: #1A1206; }
-.swatches { margin-top: 12px; }
-.sw { width: 36px; height: 36px; border-radius: 18px; margin-right: 12px; }
-.sl { flex: 1; margin: 0 12px; }
+.chip.on { background: #FFD98E; color: #4B4459; }
+.swatches { margin-top: 10px; }
+.sw {
+  width: 40px; height: 40px; border-radius: 20px; margin-right: 12px;
+  border: 2px solid transparent;
+}
+.sw.on { border-color: #4B4459; }
 .num { width: 40px; text-align: right; }
+.sl { margin: 8px 0 2px; }
 </style>

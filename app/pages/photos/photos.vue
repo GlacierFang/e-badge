@@ -1,33 +1,43 @@
 <template>
   <view class="page">
-    <view class="card row between">
-      <text>图片切换间隔</text>
-      <slider :value="interval" :min="5" :max="300" style="flex:1;margin-left:16px" @change="onInterval" />
-      <text class="accent">{{ interval }}s</text>
-    </view>
-
-    <view class="card row between">
-      <text>设备上的图片</text>
-      <text class="muted">{{ deviceNames.length }} / {{ total }} 张</text>
-    </view>
-
-    <view class="grid">
-      <view v-for="(p, i) in deviceNames" :key="p" class="cell">
-        <image class="circle thumb" :src="localThumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
-        <text class="name muted">{{ p }}</text>
-      </view>
-      <view v-if="!deviceNames.length" class="cell empty">
-        <view class="circle thumb add" @click="pick">＋</view>
-        <text class="name muted">还没有图片</text>
-      </view>
-    </view>
-
+    <!-- 设备上的图库 -->
     <view class="card">
       <view class="row between">
-        <text>上传新图片</text>
-        <view class="accent" @click="pick">去相册选一张 ＋</view>
+        <text class="t-title">设备上的图片</text>
+        <text class="t-sub">{{ deviceNames.length }} / {{ total }} 张</text>
       </view>
-      <text class="muted">照片在手机端裁成圆形，压缩成 240x240 JPG 后直传设备；长按缩略图可删除。</text>
+
+      <!-- 有图：缩略图网格（长按删除） -->
+      <view v-if="deviceNames.length" class="grid">
+        <view v-for="(p, i) in deviceNames" :key="p" class="cell">
+          <image class="circle thumb" :src="localThumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
+          <text class="name ell">{{ p }}</text>
+        </view>
+      </view>
+
+      <!-- 空态：引导 + 按钮放一起，不再拆成两块 -->
+      <view v-else class="empty">
+        <view class="circle add">＋</view>
+        <text class="t-sub">设备上还没有图片</text>
+        <text class="t-tiny">选一张照片，裁成圆形后下发到设备</text>
+        <view class="btn mt" @click="pick">去相册选一张</view>
+      </view>
+    </view>
+
+    <!-- 上传入口（有图时也在这） -->
+    <view class="card row between">
+      <text class="t-body">上传新图片</text>
+      <view class="chip" @click="pick">＋ 去相册选一张</view>
+    </view>
+
+    <!-- 轮播间隔 -->
+    <view class="card">
+      <view class="row between">
+        <text class="t-body">轮播间隔</text>
+        <text class="t-sub">{{ interval }} 秒</text>
+      </view>
+      <slider :value="interval" :min="5" :max="300" class="sl" @change="onInterval" />
+      <text class="t-tiny">设备在图库卡上每隔这段时间自动换下一张。</text>
     </view>
   </view>
 </template>
@@ -127,10 +137,22 @@ export default {
 
 <style scoped>
 .page { padding: 16px; }
-.grid { display: flex; flex-wrap: wrap; margin-top: 16px; }
-.cell { width: 33.33%; text-align: center; margin-bottom: 16px; }
-.cell.empty { opacity: 0.7; }
-.thumb { width: 96px; height: 96px; }
-.add { border: 2px dashed #333B4A; color: #8A94A6; font-size: 28px; }
-.name { font-size: 12px; display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid { display: flex; flex-wrap: wrap; margin-top: 14px; }
+.cell { width: 33.33%; text-align: center; margin-bottom: 14px; }
+.thumb { width: 92px; height: 92px; background: #F4EFF6; }
+.name {
+  font-size: 12px; color: #A29AB0; display: block; margin-top: 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.empty { padding: 10px 0 4px; }
+.add {
+  width: 92px; height: 92px; margin: 0 auto 10px;
+  border: 2px dashed #E0D7E4; color: #A8A0B6; font-size: 28px;
+}
+.mt { margin-top: 16px; }
+.chip {
+  padding: 8px 14px; border-radius: 18px;
+  background: #FFF0CF; color: #B07C14; font-size: 13px;
+}
+.sl { margin: 10px 0 4px; }
 </style>

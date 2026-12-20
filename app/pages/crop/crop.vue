@@ -12,17 +12,24 @@
       </view>
     </view>
 
+    <!-- 操作区 -->
     <view class="card">
+      <text class="t-title">调整</text>
       <view class="row between slider-row">
-        <text class="muted">缩放</text>
+        <text class="t-sub">缩放</text>
         <slider class="sl" :value="zoomPct" :min="100" :max="400" @changing="onSlider" @change="onSlider" />
         <text class="accent zh">{{ zoomPct }}%</text>
       </view>
-      <text class="muted block">单指拖动、双指捏合；黄圈就是设备圆屏看到的范围。</text>
+    </view>
+
+    <!-- 说明区：和操作区分开，不再挤在同一张卡片里 -->
+    <view class="card">
+      <text class="t-body">怎么用</text>
+      <text class="t-sub">单指拖动、双指捏合；黄圈就是设备圆屏看到的范围。</text>
     </view>
 
     <view class="card row between">
-      <text class="muted">输出 240x240 JPG</text>
+      <text class="t-body">输出 240x240 JPG</text>
       <text :class="size > 60 ? 'warn' : 'accent'">预计 {{ size }}KB</text>
     </view>
 
@@ -32,11 +39,11 @@
     </view>
 
     <view v-if="sending" class="card">
-      <text>传输中 {{ progress }}%</text>
-      <progress :percent="progress" activeColor="#FFC24B" />
+      <text class="t-body">传输中 {{ progress }}%</text>
+      <progress :percent="progress" activeColor="#FFD98E" />
     </view>
     <view v-if="msg" class="card" :class="msg.includes('失败') || msg.includes('错误') ? 'warn' : 'accent'">
-      <text>{{ msg }}</text>
+      <text class="t-body">{{ msg }}</text>
     </view>
   </view>
 </template>
@@ -412,15 +419,13 @@ export default {
 .cv { display: block; width: 240px; height: 240px; }
 .ring {
   position: absolute; left: 0; top: 0; width: 240px; height: 240px;
-  border-radius: 50%; border: 2px solid #FFC24B; box-sizing: border-box;
+  border-radius: 50%; border: 2px solid #FFD98E; box-sizing: border-box;
   pointer-events: none;
 }
-.card { margin-bottom: 12px; }
 .slider-row { min-height: 56px; }
 .sl { flex: 1; margin: 0 12px; }
-.block { display: block; margin-top: 8px; }
 .zh { width: 48px; text-align: right; }
 .btns { margin-top: 4px; }
 .flex { flex: 1; text-align: center; margin: 0 4px; }
-.warn { color: #FF6B6B; }
+.warn { color: #C96A6A; }
 </style>

@@ -18,7 +18,7 @@
       <text class="t-sub">1. 用 1208YD 开关开机（长按是熄屏，不是断电）。</text>
       <text class="t-sub">2. App 首页点「搜索设备」，在列表里点 E-Badge，连上就能用（没有配对码，也没有绑定）。</text>
       <text class="t-sub">3. 连上后 App 自动推时间和天气；之后每 15 分钟推一次。</text>
-      <text class="t-tiny">日常使用不连手机也能跑：时间、天气、图库、所有按键操作都在设备上。</text>
+      <text class="t-tiny">App 关闭后设备照常能用：时间、天气、图库、所有按键操作都在设备上。</text>
     </view>
 
     <view class="card">
@@ -47,10 +47,8 @@
     <view class="card">
       <text class="t-title">木鱼 / 氛围灯</text>
       <text class="t-sub">· 木鱼：单击 +1 功德（功德数会保存，重启不丢）。</text>
-      <text class="t-sub">· 氛围灯：单击换效果（纯色/呼吸/跑马/渐变/彩虹/脉冲）；颜色亮度在 App「卡片」页配置。</text>
+      <text class="t-sub">· 氛围灯：单击换效果（纯色/呼吸/跑马/渐变/彩虹/脉冲）；颜色亮度在 App「灯效」页配置。</text>
     </view>
-
-
 
     <view class="card">
       <text class="t-title">常见问题</text>
@@ -85,18 +83,16 @@ export default {
 
 <style scoped>
 .page { padding: 16px; }
-.card { margin-bottom: 12px; }
-.card text { display: block; }
-.tbl { margin: 8px 0; }
-.tr { display: flex; padding: 6px 0; border-bottom: 1px solid #22242A; }
-.th text { color: #8E919B; font-size: 12px; }
-.tr text { font-size: 12px; color: #C8CFDA; }
+.tbl { margin: 10px 0 4px; }
+.tr { display: flex; padding: 7px 0; border-bottom: 1px solid #F1ECF3; }
+.th text { color: #A29AB0; font-size: 12px; }
+.tr text { color: #6A6280; font-size: 12px; }
 .c1 { flex: 1.6; }
 .c2 { flex: 1; }
 .c3 { flex: 1; }
 .c4 { flex: 1.1; }
-.crow { display: flex; padding: 5px 0; }
-.cname { width: 64px; color: #FFC24B; font-size: 13px; }
-.cdesc { flex: 1; min-width: 0; font-size: 13px; color: #C8CFDA; }
+.crow { display: flex; padding: 6px 0; }
+.cname { width: 66px; color: #B07C14; font-size: 13px; }
+.cdesc { flex: 1; min-width: 0; font-size: 13px; color: #6A6280; }
 .pad { height: 20px; }
 </style>

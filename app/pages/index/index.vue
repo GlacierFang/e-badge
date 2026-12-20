@@ -1,41 +1,37 @@
 <template>
   <view class="page">
     <!-- 状态胶囊 -->
-    <view class="status card">
-      <view class="row between">
-        <view class="row">
-          <view class="dot" :class="{ on: connected }"></view>
-          <text>{{ connected ? (deviceName || 'E-Badge') : '未连接' }}</text>
-        </view>
-        <view class="row muted">
-          <text class="help" @click="openHelp">使用说明</text>
-        </view>
-      </view>
+    <view class="status card row">
+      <view class="dot" :class="{ on: connected }"></view>
+      <text class="t-body">{{ connected ? (deviceName || 'E-Badge') : '未连接' }}</text>
     </view>
 
-    <view class="card tip">
-      <text class="t-tiny">这个 App 只负责连接设备和给设备送数据（图片 / 氛围灯 / 时间 / 天气）。卡片切换、按键操作都在设备上完成。</text>
-    </view>
+    <!-- 未连接：搜索 -> 选设备 -> 连上 -->
+    <view v-if="!connected" class="card">
+      <text class="t-title">连接设备</text>
+      <text class="t-sub">点「搜索设备」→ 选中 E-Badge → 连上就能配置（没有配对码，也没有绑定）。</text>
+      <view class="btn mt" @click="doScan">{{ scanning ? '搜索中…' : '搜索设备' }}</view>
 
-    <!-- 未连接：搜索 → 点设备 → 连接（无配对码、无绑定） -->
-    <view v-if="!connected" class="card hint">
-      <text class="big">未连接</text>
-      <text class="t-tiny">点「搜索设备」→ 选中 E-Badge → 连上就能配置（没有配对码、没有绑定）。</text>
-      <view class="btn" @click="doScan">{{ scanning ? '搜索中…' : '搜索设备' }}</view>
       <view v-if="devices.length" class="devlist">
         <view v-for="d in devices" :key="d.deviceId" class="dev" @click="doConnect(d)">
-          <text>{{ d.name || 'E-Badge' }}</text>
-          <text class="muted sub">{{ d.deviceId }} · {{ d.RSSI }}</text>
+          <text class="t-body">{{ d.name || 'E-Badge' }}</text>
+          <text class="t-tiny">{{ d.deviceId }} · {{ d.RSSI }}</text>
         </view>
       </view>
-      <text v-if="trying" class="accent">{{ connectMsg || '正在连接…' }}</text>
+
+      <text v-if="trying" class="t-sub mt">{{ connectMsg || '正在连接…' }}</text>
       <text v-if="connErr" class="warn">{{ connErr }}</text>
     </view>
 
     <!-- 已连接 -->
-    <view v-else class="card hint">
-      <text class="big">已连接</text>
-      <text class="t-tiny">可以到「图片」「卡片」「设置」页给设备送数据。</text>
+    <view v-else class="card">
+      <text class="t-title">已连接</text>
+      <text class="t-sub">到「图片」「灯效」「设置」页给设备送数据。</text>
+    </view>
+
+    <!-- 这个 App 是干什么的 -->
+    <view class="card">
+      <text class="t-tiny">这个 App 只负责连接设备和给设备送数据（图片 / 氛围灯 / 时间 / 天气）。卡片切换、按键操作都在设备上完成。</text>
     </view>
   </view>
 </template>
@@ -76,9 +72,6 @@ export default {
     if (!this.connected && !this.autoBusy) this.tryAutoConnect()
   },
   methods: {
-    openHelp() {
-      uni.navigateTo({ url: '/pages/help/help' })
-    },
     onDeviceAuthed() {   /* 注意：不能叫 onReady（uni-app 页面生命周期同名，会被框架接管） */
       savePair({ deviceId: state.deviceId, name: state.deviceName || this.deviceName })
       this.deviceName = state.deviceName || this.deviceName
@@ -144,17 +137,17 @@ export default {
 
 <style scoped>
 .page { padding: 16px; }
-.status { margin-bottom: 16px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: #555; margin-right: 8px; }
-.dot.on { background: #4ADE80; }
-.help { margin-left: 14px; color: #FFC24B; font-size: 13px; }
-.tip { margin-bottom: 16px; }
-.hint { padding: 20px; }
-.big { display: block; font-size: 18px; margin-bottom: 6px; }
-.devlist { margin-top: 8px; }
-.dev { padding: 12px; border-radius: 10px; background: #22242A; margin-bottom: 8px; display: flex; flex-direction: column; }
-.sub { font-size: 12px; }
-.warn { color: #FF6B6B; display: block; font-size: 12px; margin-top: 8px; }
-.stale { margin-top: 10px; }
-.stale .muted { display: block; font-size: 12px; margin-top: 4px; }
+.status { padding: 14px 16px; }
+.dot {
+  width: 10px; height: 10px; border-radius: 5px;
+  background: #D8D2DE; margin-right: 10px;
+}
+.dot.on { background: #7FD6B0; }
+.mt { margin-top: 14px; }
+.devlist { margin-top: 14px; }
+.dev {
+  padding: 12px 14px; border-radius: 12px;
+  background: #F8F4F9; margin-bottom: 8px;
+}
+.warn { display: block; color: #C96A6A; font-size: 12px; margin-top: 10px; }
 </style>
