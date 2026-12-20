@@ -66,6 +66,7 @@ static const char *weather_asset(int code)
 
 /* ---------------- 0 图库 ---------------- */
 static int s_gallery_drawn = -1;   /* 帧缓冲里当前放着哪张照片；-1=没有缓存 */
+static int s_gallery_failed = -1;  /* 解码失败的那一张；防止每帧重试刷屏 */
 
 static void gallery_render(void)
 {
@@ -74,8 +75,13 @@ static void gallery_render(void)
     if (n > 0) {
         int idx = s_photo_idx % n;
         const char *name = photo_name(idx);
-        if (name && jpg_draw_file(name) == 0) { s_gallery_drawn = idx; return; }
+        if (name && jpg_draw_file(name) == 0) {
+            s_gallery_drawn = idx;
+            s_gallery_failed = -1;
+            return;
+        }
         /* 有图但解不出来：明确说「解码失败」，别显示「还没有照片」误导 */
+        s_gallery_failed = idx;
         gfx_draw_res("card_gallery", 96, 78, 1);
         gfx_text_cjk_center(142, "图片无法显示", gfx_pal_fg());
         gfx_text_cjk_center(172, "重新上传试试", gfx_pal_muted());
@@ -510,6 +516,7 @@ void cards_tick(uint32_t now_ms)
 void cards_invalidate(void)
 {
     s_gallery_drawn = -1;
+    s_gallery_failed = -1;
 }
 
 void cards_render(int card_id)
@@ -518,6 +525,12 @@ void cards_render(int card_id)
     if (card_id == 0 && s_gallery_drawn >= 0) {
         int n = photo_count();
         if (n > 0 && s_gallery_drawn == (s_photo_idx % n)) return;  /* 帧缓冲还是这张图，别重解 */
+    }
+    /* 这一张已经解码失败过：帧缓冲里显示的就是「图片无法显示」占位页，
+     * 别再每帧重解（10fps 会刷屏、白烧 CPU）。等 cards_invalidate 或换张再试。 */
+    if (card_id == 0 && s_gallery_failed >= 0) {
+        int n = photo_count();
+        if (n > 0 && s_gallery_failed == (s_photo_idx % n)) return;
     }
     s_gallery_drawn = -1;
     gfx_clear(COL_BG);

@@ -43,7 +43,11 @@ static int jpg_out_func(JDEC *jd, void *bitmap, JRECT *rect)
             gfx_pixel(rect->left + x, y, (uint16_t)(0xFFFF - src[(y - rect->top) * w + x]));
         }
     }
-    return 0;   /* 0 = 继续解码 */
+    /* 注意：这个版本的 TJpgDec 是「**非 0 才算继续**」——
+     * tjpgd.c 里写的是：return outfunc(...) ? JDR_OK : JDR_INTR;
+     * 之前这里 return 0，于是第一块 MCU 输出完就被判成 JDR_INTR(1) 中断，
+     * 每张图都「JPG 解码失败 rc=1」—— 图存进去了但永远画不出来。 */
+    return 1;   /* 非 0 = 继续解码 */
 }
 
 int jpg_draw_file(const char *name)
