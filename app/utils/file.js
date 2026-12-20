@@ -76,7 +76,18 @@ export function readFileBytes(path) {
   const abs = toAbsolutePath(path)
   return compressToBytes(abs)
     .catch(e => {
-      console.log('[ebadge][file] A compressImage 失败：' + ((e && e.message) || e))
+      console.log('[ebadge][file] A compressImage(绝对路径) 失败：' + ((e && e.message) || e))
+      if (abs !== path) {
+        /* compressImage 可能只认相对路径（_doc/...），再试一次 */
+        return compressToBytes(path).catch(e2 => {
+          console.log('[ebadge][file] A compressImage(相对路径) 也失败：' + ((e2 && e2.message) || e2))
+          throw e2
+        })
+      }
+      throw e
+    })
+    .catch(e => {
+      console.log('[ebadge][file] A compressImage 整体失败：' + ((e && e.message) || e))
       return readByPlus(path, abs)
     })
     .catch(e => {
