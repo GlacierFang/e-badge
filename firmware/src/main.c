@@ -36,6 +36,7 @@ static int s_screen_off = 0;        /* 熄屏 */
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
 static int s_linked_prev = 0;
+static int s_ever_linked = 0;    /* 本次开机是否连过手机 */
 
 static void enter_menu(void)
 {
@@ -93,12 +94,18 @@ void app_main(void)
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
 
         /* ---- 是否连着手机 ----
-         * 没连上：整屏显示「等待手机蓝牙连接」，按键全部屏蔽（含长按熄屏）。 */
+         * 规则：
+         *   · 开机后**还没连过**手机 -> 整屏「等待手机蓝牙连接」，按键全部屏蔽
+         *     （这时候还没对时、没数据，也没必要让用户操作）
+         *   · **连过一次之后**再断开 -> 照常进卡片界面、按键照常可用，
+         *     屏幕不做任何「未连接」标记 —— 设备本来就是个能独立用的电子吧唧，
+         *     App 只是配置端，关掉 App 不该让它变砖。 */
         int linked = ble_connected();
         if (linked != s_linked_prev) {
             /* 连接状态变了：复位界面状态。
              * 断线前开着菜单 -> 收线；熄屏状态下连上 -> 唤醒（否则连上了还是黑屏）。 */
             s_linked_prev = linked;
+            if (linked) s_ever_linked = 1;
             menu_close();
             if (linked && s_screen_off) {
                 lcd_wake();
@@ -108,10 +115,12 @@ void app_main(void)
             cards_invalidate();
             ESP_LOGI(TAG, "手机连接：%s", linked ? "已连接" : "已断开");
         }
+        /* 能不能操作/显示卡片：连着，或者连过一次（之后断开了照样能用） */
+        int usable = linked || s_ever_linked;
 
         /* ---- 按键 ---- */
         input_event_t ev = input_poll();
-        if (ev != EV_NONE && linked) {
+        if (ev != EV_NONE && usable) {
             s_last_input = now;
             if (s_screen_off) {
                 lcd_wake();
@@ -179,7 +188,7 @@ void app_main(void)
         if (now - s_last_render >= 100) {
             s_last_render = now;
             if (!s_screen_off) {
-                if (!linked) {
+                if (!usable) {
                     cards_render_waiting();
                 } else if (menu_is_open()) {
                     menu_render(s_menu_sel, CARD_COUNT);   /* 菜单整屏覆盖，不再在下面画卡片 */
