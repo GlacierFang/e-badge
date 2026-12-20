@@ -39,6 +39,10 @@ const listeners = []
 /* 连接进度：把「当前卡在哪一步」报给界面，避免永远停在同一句话 */
 let progressHandler = null
 export function onProgress(fn) { progressHandler = fn }
+
+/* 断线回调（由 push.js 注册 —— ble.js 不能反向 import push.js，会循环依赖） */
+let onDisconnect = null
+export function setDisconnectHandler(fn) { onDisconnect = fn }
 function step(msg) { if (progressHandler) { try { progressHandler(msg) } catch (e) { /* ignore */ } } }
 
 function withTimeout(promise, ms, label) {
@@ -239,6 +243,11 @@ export function onNotify() {
   uni.onBLEConnectionStateChange(res => {
     if (res.deviceId === state.deviceId) {
       state.connected = !!res.connected
+      if (!res.connected) {
+        state.imgProgress = null
+        /* 断线了：停掉周期推送，别每 15 分钟去撞一堵墙 */
+        if (onDisconnect) { try { onDisconnect() } catch (e) { /* ignore */ } }
+      }
     }
   })
   uni.onBLECharacteristicValueChange(res => {

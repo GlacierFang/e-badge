@@ -2,7 +2,7 @@
  *
  * 设备侧收到就更新；设备没连上时，它会自己走 Wi-Fi 兜底取同一份数据（Open-Meteo）。
  */
-import { send, state } from './ble.js'
+import { send, state, setDisconnectHandler } from './ble.js'
 import { setWeather, setTime, setLamp } from './protocol.js'
 import { fetchWeather, timePayload } from './weather.js'
 
@@ -74,3 +74,6 @@ export function stopPush() {
     timer = null
   }
 }
+
+/* 设备断开 -> 停掉周期推送（ble.js 反向注册，避免循环依赖） */
+setDisconnectHandler(() => stopPush())
