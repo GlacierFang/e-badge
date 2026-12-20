@@ -50,7 +50,8 @@ export default {
         this.brightness = saved.brightness != null ? saved.brightness : this.brightness
       }
     } catch (e) { /* 没存过就用默认值 */ }
-    if (state.connected) this.pushLamp()
+    /* 这里**不**主动下发：进了页面就覆盖设备端的灯效选择没道理。
+     * 连接建立时 push.js 会推一次；用户在这里改了颜色/亮度才下发。 */
   },
   created() {
     /* 设备上报的状态里带真实灯效 —— 设备端按键切了效果，这里跟着变 */

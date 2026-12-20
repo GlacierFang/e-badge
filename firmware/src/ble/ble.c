@@ -48,7 +48,7 @@ static uint32_t s_last_hb = 0;
 typedef struct {
     int      used;
     uint16_t handle;
-    int      is_app;      /* 订阅了 fe62 或发过 AUTH —— 这是 App 那条 */
+    int      is_app;      /* 订阅了 fe62 —— 这是 App 那条 */
     int      enc;         /* 链路已加密 = 系统蓝牙配对成功 */
     uint32_t at;          /* 建立连接的时刻（ms） */
 } bconn_t;
@@ -295,11 +295,6 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 s_app_conn = h;
                 ESP_LOGI(TAG, "App(conn=%u) 订阅了通知", h);
                 send_hello();
-                if (c->enc) {
-                    /* 先加密后订阅（重连常见顺序）：补发“就绪”信号 */
-                    uint8_t r = 0;
-                    ble_send_to(h, PKG_AUTH_RESULT, &r, 1);
-                }
             }
             return 0;
         }

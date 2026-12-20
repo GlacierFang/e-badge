@@ -3,7 +3,7 @@
  * 设备侧收到就更新；设备没连上时，它会自己走 Wi-Fi 兜底取同一份数据（Open-Meteo）。
  */
 import { send, state } from './ble.js'
-import { setWeather, setTime } from './protocol.js'
+import { setWeather, setTime, setLamp } from './protocol.js'
 import { fetchWeather, timePayload } from './weather.js'
 
 const PUSH_INTERVAL = 15 * 60 * 1000
@@ -11,6 +11,7 @@ let timer = null
 let city = { lat: 39.9042, lon: 116.4074, name: '北京' }
 
 const CITY_KEY = 'ebadge_city'
+const LAMP_KEY = 'ebadge_lamp'
 
 /* 读已保存的城市（App 启动时调用） */
 export function getCity() {
@@ -50,8 +51,21 @@ export function pushNow() {
 /* 开始周期推送（连接成功后调用） */
 export function startPush() {
   pushNow()
+  pushLampOnce()
   if (timer) return
   timer = setInterval(pushNow, PUSH_INTERVAL)
+}
+
+/* 连上后把上次设好的氛围灯颜色/亮度推给设备（只推一次：
+ * 周期里不推，免得把用户在设备端按键切的效果覆盖回去） */
+function pushLampOnce() {
+  if (!state.connected) return
+  let saved = null
+  try { saved = uni.getStorageSync(LAMP_KEY) } catch (e) { /* 没存过 */ }
+  if (!saved) return
+  const rgb = parseInt(String(saved.color || '#FFC24B').slice(1), 16)
+  send(setLamp(saved.effect != null ? saved.effect : 1, rgb,
+              saved.brightness != null ? saved.brightness : 80)).catch(() => {})
 }
 
 export function stopPush() {
