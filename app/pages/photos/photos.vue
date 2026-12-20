@@ -46,13 +46,23 @@ export default {
       deviceNames: [],
       total: 0,
       local: {},        // name -> 本地缩略路径
+      _lastPhotos: -1,  // 上次看到的设备图库张数（变了才重拉名单）
     }
   },
   created() {
     this._onPkt = pkt => {
       if (!pkt) return
-      if (pkt.type === 0x09) this.sync()
-      else if (pkt.type === 0x20) this.onListPacket(pkt)
+      if (pkt.type === 0x09) {
+        /* 设备状态包（0x09）每 5 秒来一次（心跳）。只在**图库张数变了**时才重拉名单 ——
+         * 否则固件每 5 秒就会收到一个 0x20，白白刷屏。 */
+        const n = pkt.json && pkt.json.photos
+        if (n != null && n !== this._lastPhotos) {
+          this._lastPhotos = n
+          this.sync()
+        }
+      } else if (pkt.type === 0x20) {
+        this.onListPacket(pkt)
+      }
     }
     onPacket(this._onPkt)
   },

@@ -49,6 +49,22 @@ import { crc32 } from '../../utils/crc32.js'
 const W = 240
 function dist2(dx, dy) { return Math.sqrt(dx * dx + dy * dy) }
 
+/* readFile 的返回值在不同端不一样：App 端默认是 ArrayBuffer，
+ * 某些端/某些版本返回的是字符串。两种都要能变成字节数组。 */
+function toBytes(data) {
+  if (data == null) return new Uint8Array(0)
+  if (data instanceof Uint8Array) return data
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (typeof data === 'string') {
+    /* 字符串按 latin1 还原字节（readFile 不指定 encoding 时不该出现字符串，
+     * 出现就说明端上给的是 base64/utf8 文本，这里做尽力转换） */
+    const out = new Uint8Array(data.length)
+    for (let i = 0; i < data.length; i++) out[i] = data.charCodeAt(i) & 0xFF
+    return out
+  }
+  return new Uint8Array(0)
+}
+
 export default {
   data() {
     return {
@@ -104,16 +120,23 @@ export default {
       this.panX = Math.max(-mx, Math.min(mx, this.panX))
       this.panY = Math.max(-my, Math.min(my, this.panY))
     },
-    draw() {
+    /* 重画到画布。
+     * cb：绘制完成的回调。
+     *
+     * **时序很重要**：uni-app 的 ctx.draw() 是异步的（把绘制指令发给视图层执行），
+     * App 端必须在 ctx.draw() 的回调里再调 canvasToTempFilePath，
+     * 否则导出时画布还没画完 —— 表现就是导出失败、或者回调根本不触发，
+     * 页面永远卡在「传输中 0%」。 */
+    draw(cb) {
       const ctx = uni.createCanvasContext('c', this)
       ctx.clearRect(0, 0, W, W)
-      if (!this.src || !this.imgW) { ctx.draw(); return }
+      if (!this.src || !this.imgW) { ctx.draw(false, cb); return }
       this.clampPan()
       const { dw, dh } = this.drawSize()
       const dx = W / 2 - dw / 2 + this.panX
       const dy = W / 2 - dh / 2 + this.panY
       ctx.drawImage(this.src, dx, dy, dw, dh)
-      ctx.draw()
+      ctx.draw(false, cb)
     },
 
     /* ---- 手势：单指拖动 / 双指捏合 ---- */
@@ -163,37 +186,84 @@ export default {
     send() {
       if (!this.src) return (this.msg = '先选一张图')
       if (!state.connected) return (this.msg = '设备未连接')
+      console.log('[ebadge][crop] send() 开始，src=' + (this.src ? '有' : '无'))
       this.sending = true
       this.progress = 0
       this.msg = ''
       state.imgProgress = null   /* 清掉上一张的回执，别把旧的当成这次的 */
-      uni.canvasToTempFilePath({
-        canvasId: 'c',
-        destWidth: 240,
-        destHeight: 240,
-        fileType: 'jpg',
-        quality: 0.85,
-        success: res => {
-          uni.getFileSystemManager().readFile({
-            filePath: res.tempFilePath,
-            success: file => {
-              const bytes = new Uint8Array(file.data)
-              /* 8.3 安全名：主名 8 字符（p + 7 位 base36 时间戳），扩展名 .jpg
-               * 设备端 FATFS 也会做同样清洗，两边名字一致，缩略图才对得上 */
-              const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
-              const meta = {
-                name,
-                size: bytes.length,
-                crc32: crc32(bytes),
-              }
-              sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
-                .then(() => this.chunk(bytes, name))
-                .catch(e => this.fail(e.message || '下发失败'))
-            },
-            fail: e => this.fail('读取文件失败'),
-          })
+      this._exported = false      /* 防止 canvas 回调与超时兜底各发一次 */
+      /* 兜底：某些 App 端机型上 canvasToTempFilePath 的回调**根本不触发**，
+       * 表现就是永远卡在「传输中 0%」。3 秒还没结果就改走 compressImage。 */
+      this._exportTimer = setTimeout(() => {
+        if (this._exported) return
+        console.log('[ebadge][crop] canvas 导出超时（3s 无回调），改走 compressImage')
+        this.fallbackExport()
+      }, 3000)
+      /* 先重画一次并等绘制完成，再导出 ——
+       * 用户拖动/缩放时 draw() 可能正在排队，直接导出会拿到半成品或空图。 */
+      this.draw(() => {
+        if (this._exported) return
+        uni.canvasToTempFilePath({
+          canvasId: 'c',
+          destWidth: 240,
+          destHeight: 240,
+          fileType: 'jpg',
+          quality: 0.85,
+          success: res => {
+            if (this._exported) return
+            this._exported = true
+            clearTimeout(this._exportTimer)
+            console.log('[ebadge][crop] canvasToTempFilePath 成功 ' + res.tempFilePath)
+            this.readAndSend(res.tempFilePath)
+          },
+          fail: e => {
+            if (this._exported) return
+            this._exported = true
+            clearTimeout(this._exportTimer)
+            console.log('[ebadge][crop] canvasToTempFilePath 失败：' + ((e && (e.errMsg || e.message)) || e))
+            this.fallbackExport()
+          },
+        }, this)
+      })
+    },
+    /* 回退导出：用 uni.compressImage 直接压成 240x240 */
+    fallbackExport() {
+      console.log('[ebadge][crop] 回退到 compressImage')
+      uni.compressImage({
+        src: this.src,
+        quality: 85,
+        compressedWidth: 240,
+        compressedHeight: 240,
+        success: r => this.readAndSend(r.tempFilePath),
+        fail: e2 => {
+          console.log('[ebadge][crop] compressImage 也失败：' + ((e2 && (e2.errMsg || e2.message)) || e2))
+          this.fail('导出图片失败')
         },
-        fail: () => this.fail('导出图片失败'),
+      })
+    },
+    /* 读本地图片文件 -> 发元数据 -> 分片 */
+    readAndSend(path) {
+      uni.getFileSystemManager().readFile({
+        filePath: path,
+        success: file => {
+          const bytes = toBytes(file.data)
+          console.log('[ebadge][crop] readFile 成功，字节数 ' + bytes.length)
+          const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
+          const meta = { name, size: bytes.length, crc32: crc32(bytes) }
+          sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
+            .then(() => {
+              console.log('[ebadge][crop] SET_IMG_META 已发出')
+              this.chunk(bytes, name)
+            })
+            .catch(e => {
+              console.log('[ebadge][crop] SET_IMG_META 失败：' + ((e && (e.errMsg || e.message)) || e))
+              this.fail(e.message || '下发失败')
+            })
+        },
+        fail: e => {
+          console.log('[ebadge][crop] readFile 失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.fail('读取文件失败')
+        },
       })
     },
     chunk(bytes, name) {
