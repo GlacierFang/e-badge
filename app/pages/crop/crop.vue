@@ -179,6 +179,7 @@ export default {
       this._exported = false      /* 防止 canvas 回调与超时兜底各发一次 */
       this._sent = false           /* 本次下发只允许发一次（见 sendBytes） */
       this._exported2 = false
+      this._compressTried = false  /* 非 JPEG 时才换 uni.compressImage 重来一次 */
       /* 兜底：某些 App 端机型上 canvasToTempFilePath 的回调**根本不触发**，
        * 表现就是永远卡在「传输中 0%」。3 秒还没结果就改走 compressImage。 */
       this._exportTimer = setTimeout(() => {
@@ -260,6 +261,24 @@ export default {
       if (!bytes || !bytes.length) {
         this._sent = false
         this.fail('读到的图片是空的')
+        return
+      }
+      /* 自检：设备端的解码器（TJpgDec）**只认 JPEG**。
+       * 而部分平台的 canvasToTempFilePath 会忽略 fileType:'jpg'，实际输出 PNG ——
+       * 那样文件在设备上存得进去（CRC 也过），但画出来是空白/解码失败。
+       * 所以发之前先看文件头：FFD8 才是 JPEG。 */
+      const isJpeg = bytes.length > 3 && bytes[0] === 0xFF && bytes[1] === 0xD8
+      if (!isJpeg) {
+        console.log('[ebadge][crop] 文件头不是 JPEG（' +
+          (bytes.length > 8 ? bytes[0].toString(16) + ' ' + bytes[1].toString(16) : '太短') +
+          '），改用 uni.compressImage 重新导出')
+        this._sent = false
+        if (this._compressTried) {
+          this.fail('导出的不是 JPEG，设备解码不了')
+          return
+        }
+        this._compressTried = true
+        this.exportViaCompress()
         return
       }
       console.log('[ebadge][crop] 准备下发，字节数 ' + bytes.length)

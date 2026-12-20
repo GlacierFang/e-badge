@@ -75,6 +75,12 @@ static void gallery_render(void)
         int idx = s_photo_idx % n;
         const char *name = photo_name(idx);
         if (name && jpg_draw_file(name) == 0) { s_gallery_drawn = idx; return; }
+        /* 有图但解不出来：明确说「解码失败」，别显示「还没有照片」误导 */
+        gfx_draw_res("card_gallery", 96, 78, 1);
+        gfx_text_cjk_center(142, "图片无法显示", gfx_pal_fg());
+        gfx_text_cjk_center(172, "重新上传试试", gfx_pal_muted());
+        s_gallery_drawn = -1;
+        return;
     }
     s_gallery_drawn = -1;
     /* 还没有照片：正经占位页 */

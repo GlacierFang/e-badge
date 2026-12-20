@@ -160,6 +160,25 @@ int photo_commit(void)
         photo_abort();
         return -3;
     }
+    /* 校验文件头：设备端解码器（TJpgDec）只认 JPEG。
+     * App 端若把 PNG 存成 .jpg，CRC 会过、文件也会进图库，但画出来是空白 ——
+     * 这里明确判掉，别让设备显示「还没有照片」误导人。 */
+    {
+        FILE *chk = fopen(s_tmp, "rb");
+        if (chk) {
+            unsigned char magic[2] = { 0, 0 };
+            size_t got = fread(magic, 1, 2, chk);
+            fclose(chk);
+            if (got < 2 || magic[0] != 0xFF || magic[1] != 0xD8) {
+                ESP_LOGE(TAG, "收到的不是 JPEG（文件头 %02X %02X），设备解码不了", magic[0], magic[1]);
+                photo_abort();
+                return -5;
+            }
+        } else {
+            photo_abort();
+            return -6;
+        }
+    }
     /* 改名成正式名（App 给的 p_<时间戳>.jpg，清洗后） */
     char final[64];
     snprintf(final, sizeof(final), "%s/%s", MOUNT_POINT, s_final);
