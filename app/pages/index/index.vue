@@ -21,7 +21,6 @@
     <view v-if="!connected" class="card hint">
       <text class="big">未连接</text>
       <text class="t-tiny">点「搜索设备」→ 选中 E-Badge → 连上就能配置（没有配对码、没有绑定）。</text>
-      </view>
       <view class="btn" @click="doScan">{{ scanning ? '搜索中…' : '搜索设备' }}</view>
       <view v-if="devices.length" class="devlist">
         <view v-for="d in devices" :key="d.deviceId" class="dev" @click="doConnect(d)">

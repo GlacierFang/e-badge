@@ -92,6 +92,12 @@ jobs:
           set -e
           python3 firmware/test/host/test_proto_cross.py
 
+      - name: App 页面模板检查（标签配平 + 根元素唯一）
+        working-directory: .
+        run: |
+          set -e
+          python3 firmware/test/host/check_vue_templates.py
+
       - name: 协议编解码单测
         working-directory: .
         run: |
