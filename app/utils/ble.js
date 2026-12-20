@@ -31,6 +31,7 @@ export const state = {
   enabledMask: 0,
   mtu: 23,
   notifyOk: false,
+  imgProgress: null,   // 最近一次图片传输回执（0x04）
 }
 
 const listeners = []
@@ -249,6 +250,13 @@ export function onNotify() {
     } else if (pkt.type === 0x09 && pkt.json) {
       // 设备状态快照：当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数 / 图片名
       state.status = pkt.json
+    } else if (pkt.type === 0x04) {
+      // 图片传输进度回执：payload[0]=状态(0 收集中/1 完成/2 失败)
+      // payload[1..3]=已收字节数 LE(24 位)
+      state.imgProgress = {
+        status: pkt.payload[0],
+        written: (pkt.payload[1] | (pkt.payload[2] << 8) | (pkt.payload[3] << 16)),
+      }
     } else if (pkt.type === 0x01 && pkt.json) {
       state.currentCard = pkt.json.card
       state.deviceName = pkt.json.name || state.deviceName
@@ -284,6 +292,16 @@ export async function send(buffer) {
     }
   }
   throw lastErr || new Error('发送失败')
+}
+
+/* 只写一次、**不重试**。
+ *
+ * 通用 send() 失败会重发同一个 buffer，这对「幂等」的包（对时、天气、灯效）没问题，
+ * 但**传图分片绝对不能重试**：固件端 photo_write 是追加写，
+ * 同一片写两遍会让已收字节数超前，最后 CRC 校验不过 -> 整张图作废。
+ * 写失败就当这丢了，中断本次传输。 */
+export function sendOnce(buffer) {
+  return writeOnce(buffer)
 }
 
 /* 按协商后的 MTU 给出单包负载上限（留 3 字节 ATT 头 + 7 字节协议头） */

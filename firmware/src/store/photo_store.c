@@ -211,8 +211,13 @@ int photo_names_page(char *out, int cap, int start, int max)
     if (max <= 0) max = 20;
     int n = 0;
     for (int i = start; i < s_count && i < start + max; i++) {
-        int len = snprintf(out + n, (size_t)(cap - n), "%s%s", n ? "," : "", s_names[i]);
-        if (len < 0 || n + len >= cap) break;
+        /* snprintf 返回的是「本应写入的长度」，可能被截断。
+         * 必须按实际写入量推进 n，否则 n 会超出 cap -> 越界写。 */
+        int room = cap - n;
+        if (room <= 1) break;
+        int len = snprintf(out + n, (size_t)room, "%s%s", n ? "," : "", s_names[i]);
+        if (len < 0) break;
+        if (len >= room) break;            /* 被截断了，后面的名字不写了 */
         n += len;
     }
     return n;

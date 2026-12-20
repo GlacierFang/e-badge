@@ -86,6 +86,19 @@ jobs:
           gcc -Wall -Wextra -Werror -std=c11 -I firmware/src               firmware/src/cal/cal.c firmware/test/host/test_cal.c -o /tmp/test_cal
           python3 firmware/tools/check_cal.py
 
+      - name: 协议两端对拍（App 的 JS 编解码 vs 固件的 C 编解码）
+        working-directory: .
+        run: |
+          set -e
+          python3 firmware/test/host/test_proto_cross.py
+
+      - name: 协议编解码单测
+        working-directory: .
+        run: |
+          set -e
+          gcc -Wall -Wextra -Werror -std=c11 -I firmware/src               firmware/src/ble/proto.c firmware/test/host/test_proto.c               -o /tmp/test_proto
+          /tmp/test_proto
+
       - name: 素材齐套性报告（不判失败）
         working-directory: .
         run: |

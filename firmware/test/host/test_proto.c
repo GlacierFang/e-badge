@@ -32,7 +32,7 @@ int main(void)
 
     /* 2) 有负载往返 */
     const char *msg = "hello";
-    n = proto_encode(PKG_SET_TEXT, (const uint8_t *)msg, 5, 1234, buf, sizeof(buf));
+    n = proto_encode(PKG_SET_WEATHER, (const uint8_t *)msg, 5, 1234, buf, sizeof(buf));
     if (proto_decode(buf, n, &pkt) != 0) bad("负载解码", "decode failed");
     else if (pkt.len != 5 || memcmp(pkt.payload, msg, 5) != 0) bad("负载内容", "payload mismatch");
     else if (pkt.seq != 1234) bad("序号", "seq mismatch");
@@ -48,13 +48,13 @@ int main(void)
     else ok("短包拒绝");
 
     /* 5) 长度字段被改大 -> 拒绝 */
-    n = proto_encode(PKG_SET_TEXT, (const uint8_t *)msg, 5, 1, buf, sizeof(buf));
+    n = proto_encode(PKG_SET_WEATHER, (const uint8_t *)msg, 5, 1, buf, sizeof(buf));
     buf[1] = 200;
     if (proto_decode(buf, n, &pkt) == 0) bad("长度异常拒绝", "bad length accepted");
     else ok("长度异常拒绝");
 
     /* 6) 容量不足时组包要报错 */
-    if (proto_encode(PKG_SET_TEXT, (const uint8_t *)msg, 5, 1, buf, 8) >= 0)
+    if (proto_encode(PKG_SET_WEATHER, (const uint8_t *)msg, 5, 1, buf, 8) >= 0)
         bad("容量不足报错", "should fail");
     else ok("容量不足报错");
 

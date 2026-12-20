@@ -81,9 +81,8 @@ export default {
       uni.navigateTo({ url: '/pages/help/help' })
     },
     onDeviceAuthed() {   /* 注意：不能叫 onReady（uni-app 页面生命周期同名，会被框架接管） */
-      this.connected = true
       savePair({ deviceId: state.deviceId, name: state.deviceName || this.deviceName })
-      startPush()
+      this.deviceName = state.deviceName || this.deviceName
     },
     /* 自动连接：用 App 上次记住的设备直连（不再有系统绑定概念） */
     async tryAutoConnect() {
@@ -96,6 +95,8 @@ export default {
         await connectSaved()
         this.connected = state.connected
         this.deviceName = state.deviceName
+        /* 自动重连也必须推数据：不然设备拿不到对时和天气 */
+        startPush()
       } catch (e) {
         this.connErr = '自动连接失败：' + ((e && (e.errMsg || e.message)) || '未知原因')
       } finally {
@@ -125,6 +126,7 @@ export default {
         this.connected = state.connected
         this.deviceName = state.deviceName || d.name
         savePair({ deviceId: d.deviceId, name: this.deviceName })
+        this.connected = true
         startPush()
         this.connectMsg = ''
         uni.showToast({ title: '已连接', icon: 'none' })

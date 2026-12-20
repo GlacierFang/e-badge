@@ -42,7 +42,7 @@
 </template>
 
 <script>
-import { send, state, maxChunkPayload } from '../../utils/ble.js'
+import { send, sendOnce, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
 
@@ -166,6 +166,7 @@ export default {
       this.sending = true
       this.progress = 0
       this.msg = ''
+      state.imgProgress = null   /* 清掉上一张的回执，别把旧的当成这次的 */
       uni.canvasToTempFilePath({
         canvasId: 'c',
         destWidth: 240,
@@ -185,7 +186,7 @@ export default {
                 size: bytes.length,
                 crc32: crc32(bytes),
               }
-              send(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
+              sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
                 .then(() => this.chunk(bytes, name))
                 .catch(e => this.fail(e.message || '下发失败'))
             },
@@ -201,15 +202,16 @@ export default {
       let seq = 0
       const step = () => {
         if (off >= bytes.length) {
-          this.progress = 100
-          this.sending = false
-          this.msg = '已下发 ' + name
-          this.rememberLocal(name, this.src)
+          /* 字节发完了，但**不代表设备收对了**。
+           * 等设备的 0x04 回执：status=1 才算真正存成功（CRC 已校验通过），
+           * status=2 是失败。等不到回执就报「设备没确认」，别假装成功。 */
+          this.waitConfirm(name)
           return
         }
         const end = Math.min(off + CHUNK, bytes.length)
         const slice = bytes.slice(off, end)
-        send(encode(PKG.IMG_CHUNK, slice, seq++))
+        /* 分片**不能重试**：设备端是追加写，重发同一片会写两遍 -> CRC 作废 */
+        sendOnce(encode(PKG.IMG_CHUNK, slice, seq++))
           .then(() => {
             off = end
             this.progress = Math.round((off / bytes.length) * 100)
@@ -218,6 +220,31 @@ export default {
           .catch(e => this.fail(e.message || '传输中断'))
       }
       step()
+    },
+    /* 等设备回执（0x04）：1=已存好 2=失败 */
+    waitConfirm(name) {
+      const deadline = Date.now() + 6000
+      const tick = () => {
+        const p = state.imgProgress
+        if (p && p.status === 1) {
+          this.progress = 100
+          this.sending = false
+          this.msg = '已保存到设备'
+          this.rememberLocal(name, this.src)
+          state.imgProgress = null
+          return
+        }
+        if (p && p.status === 2) {
+          this.fail('设备校验未通过（图片没存上）')
+          return
+        }
+        if (Date.now() > deadline) {
+          this.fail('设备一直没确认，可能没收到')
+          return
+        }
+        setTimeout(tick, 200)
+      }
+      tick()
     },
     /* 记下本地缩略：uni 临时文件会被系统清理，复制一份到持久目录再记路径 */
     rememberLocal(name, path) {

@@ -140,6 +140,31 @@ static const char *weather_text(int code)
 }
 
 /* ---------------- 2 天气与日昼月相 ---------------- */
+/* 月相渲染：把像素当成球面上可见的一点，按法线与光线的夹角判断亮暗。
+ * f = 被照亮的比例（0=新月 0.5=满月 1=新月），App 发的是这个比例。
+ * 公式：法线 N=(X,Y,Z)，光方向 L=(sin a, 0, cos a)，其中 cos a = 2f-1；
+ * 点被照亮 <=> N·L > 0。 */
+static void moon_render(int cx, int cy, int r, int pct)
+{
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    double f = pct / 100.0;
+    double ca = 2.0 * f - 1.0;          /* cos a */
+    double sa = sqrt(1.0 - ca * ca);    /* sin a（f=0 或 1 时为 0） */
+    uint16_t lit = gfx_color(0xF2, 0xF4, 0xF8);
+    uint16_t dark = gfx_color(0x1C, 0x20, 0x28);
+    for (int y = -r; y <= r; y++) {
+        for (int x = -r; x <= r; x++) {
+            double X = (double)x / r, Y = (double)y / r;
+            double d2 = X * X + Y * Y;
+            if (d2 > 1.0) continue;
+            double Z = sqrt(1.0 - d2);
+            double nd = X * sa + Z * ca;   /* N·L */
+            gfx_pixel(cx + x, cy + y, nd > 0 ? lit : dark);
+        }
+    }
+}
+
 static void weather_render(void)
 {
     gfx_arc(120, 120, 100, 200, 340, 3, gfx_pal_line());
@@ -147,9 +172,17 @@ static void weather_render(void)
     gfx_arc(120, 120, 100, 20, 160, 3, gfx_pal_line());
     gfx_arc(120, 120, 100, 20, 74, 3, gfx_color(0x7C, 0xC4, 0xE8));
 
+    /* 月相：只有真收到 App 的月相数据才画（否则不画，别显示编出来的 85%） */
+    if (g_state.weather_valid) {
+        moon_render(120, 58, 11, g_state.moon_phase);
+        char mp[8];
+        snprintf(mp, sizeof(mp), "%d%%", g_state.moon_phase);
+        gfx_text_ascii_center(74, mp, &font_6x12, gfx_pal_muted());
+    }
+
     if (!g_state.weather_valid) {
         /* 没收到 App 数据：不编假数据，画一个「—」占位 */
-        gfx_fill_rect(48, 110, 26, 3, gfx_pal_muted());
+        gfx_fill_rect(48, 112, 26, 3, gfx_pal_muted());
         gfx_text_cjk_center(150, "未同步", gfx_pal_muted());
         return;
     }
