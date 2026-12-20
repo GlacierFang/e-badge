@@ -45,25 +45,10 @@
 import { send, sendOnce, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
+import { readFileBytes, copyFile } from '../../utils/file.js'
 
 const W = 240
 function dist2(dx, dy) { return Math.sqrt(dx * dx + dy * dy) }
-
-/* readFile 的返回值在不同端不一样：App 端默认是 ArrayBuffer，
- * 某些端/某些版本返回的是字符串。两种都要能变成字节数组。 */
-function toBytes(data) {
-  if (data == null) return new Uint8Array(0)
-  if (data instanceof Uint8Array) return data
-  if (data instanceof ArrayBuffer) return new Uint8Array(data)
-  if (typeof data === 'string') {
-    /* 字符串按 latin1 还原字节（readFile 不指定 encoding 时不该出现字符串，
-     * 出现就说明端上给的是 base64/utf8 文本，这里做尽力转换） */
-    const out = new Uint8Array(data.length)
-    for (let i = 0; i < data.length; i++) out[i] = data.charCodeAt(i) & 0xFF
-    return out
-  }
-  return new Uint8Array(0)
-}
 
 export default {
   data() {
@@ -243,28 +228,22 @@ export default {
     },
     /* 读本地图片文件 -> 发元数据 -> 分片 */
     readAndSend(path) {
-      uni.getFileSystemManager().readFile({
-        filePath: path,
-        success: file => {
-          const bytes = toBytes(file.data)
+      readFileBytes(path)
+        .then(bytes => {
           console.log('[ebadge][crop] readFile 成功，字节数 ' + bytes.length)
+          if (!bytes.length) throw new Error('读到的图片是空的')
           const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
           const meta = { name, size: bytes.length, crc32: crc32(bytes) }
-          sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
+          return sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
             .then(() => {
               console.log('[ebadge][crop] SET_IMG_META 已发出')
               this.chunk(bytes, name)
             })
-            .catch(e => {
-              console.log('[ebadge][crop] SET_IMG_META 失败：' + ((e && (e.errMsg || e.message)) || e))
-              this.fail(e.message || '下发失败')
-            })
-        },
-        fail: e => {
-          console.log('[ebadge][crop] readFile 失败：' + ((e && (e.errMsg || e.message)) || e))
-          this.fail('读取文件失败')
-        },
-      })
+        })
+        .catch(e => {
+          console.log('[ebadge][crop] 读图/下发失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.fail((e && (e.message || e.errMsg)) || '下发失败')
+        })
     },
     chunk(bytes, name) {
       const CHUNK = maxChunkPayload()   /* 按协商后的 MTU 算：MTU-3(ATT)-7(包头) */
@@ -318,17 +297,12 @@ export default {
     },
     /* 记下本地缩略：uni 临时文件会被系统清理，复制一份到持久目录再记路径 */
     rememberLocal(name, path) {
-      try {
-        const fs = uni.getFileSystemManager()
-        const base = (uni.env && uni.env.USER_DATA_PATH) ? uni.env.USER_DATA_PATH : ''
-        const dst = base + '/thumb_' + name
-        fs.copyFile({
-          src: path,
-          dest: dst,
-          success: () => this.saveThumb(name, dst),
-          fail: () => this.saveThumb(name, path),
-        })
-      } catch (e) { /* ignore */ }
+      const base = (uni.env && uni.env.USER_DATA_PATH) ? uni.env.USER_DATA_PATH : ''
+      const dst = base + '/thumb_' + name
+      /* 复制失败也不影响主流程：直接记原路径（临时文件被清理后缩略图就没了而已） */
+      copyFile(path, dst)
+        .then(() => this.saveThumb(name, dst))
+        .catch(() => this.saveThumb(name, path))
     },
     saveThumb(name, path) {
       try {
