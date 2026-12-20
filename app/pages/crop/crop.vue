@@ -45,7 +45,7 @@
 import { send, sendOnce, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
-import { readFileBytes, copyFile, toAbsolutePath, compressToBytes } from '../../utils/file.js'
+import { readFileBytes, saveFile, toAbsolutePath, compressToBytes } from '../../utils/file.js'
 
 const W = 240
 function dist2(dx, dy) { return Math.sqrt(dx * dx + dy * dy) }
@@ -177,6 +177,8 @@ export default {
       this.msg = ''
       state.imgProgress = null   /* 清掉上一张的回执，别把旧的当成这次的 */
       this._exported = false      /* 防止 canvas 回调与超时兜底各发一次 */
+      this._sent = false           /* 本次下发只允许发一次（见 sendBytes） */
+      this._exported2 = false
       /* 兜底：某些 App 端机型上 canvasToTempFilePath 的回调**根本不触发**，
        * 表现就是永远卡在「传输中 0%」。3 秒还没结果就改走 compressImage。 */
       this._exportTimer = setTimeout(() => {
@@ -248,7 +250,15 @@ export default {
     },
     /* 字节 -> 发元数据 -> 分片 */
     sendBytes(bytes) {
+      /* 互斥：主路径和兜底路径可能都拿到字节（比如主路径慢，兜底先到了）。
+       * 只允许发一次 —— 否则设备端 photo_begin 被重置、收到两套分片，图必坏。 */
+      if (this._sent) {
+        console.log('[ebadge][crop] 已经发过了，忽略这次重复下发')
+        return
+      }
+      this._sent = true
       if (!bytes || !bytes.length) {
+        this._sent = false
         this.fail('读到的图片是空的')
         return
       }
@@ -265,21 +275,12 @@ export default {
           this.fail(e.message || '下发失败')
         })
     },
-    /* 最后兜底：native 直接压**原图**（plus.zip.compressImage 是图片压缩 API，
-     * 读系统相册原图是它的本职，比读 canvas 导出的临时文件可靠得多）。 */
+    /* 兜底：uni.compressImage 把原图压成 240x240 再下发。
+     * 再不行才用 native compressToBytes（它真机上各种 src 都超时，最后才试）。 */
     exportViaCompress() {
       if (this._exported2) return
       this._exported2 = true
-      console.log('[ebadge][crop] 兜底：native 直接压原图')
-      compressToBytes(this.src)
-        .then(bytes => this.sendBytes(bytes))
-        .catch(e => {
-          console.log('[ebadge][crop] native 压原图失败，改用 uni.compressImage：' + ((e && e.message) || e))
-          this.exportViaUniCompress()
-        })
-    },
-    /* 再兜底：uni.compressImage 把原图压成 240x240 再下发 */
-    exportViaUniCompress() {
+      console.log('[ebadge][crop] 兜底：uni.compressImage 压原图')
       uni.compressImage({
         src: this.src,
         quality: 85,
@@ -288,7 +289,13 @@ export default {
         success: r => this.readAndSend2(r.tempFilePath),
         fail: e => {
           console.log('[ebadge][crop] compressImage 也失败：' + ((e && (e.errMsg || e.message)) || e))
-          this.fail('导出图片失败')
+          /* 最后再试 native 压原图 */
+          compressToBytes(this.src)
+            .then(bytes => this.sendBytes(bytes))
+            .catch(e2 => {
+              console.log('[ebadge][crop] native 压原图也失败：' + ((e2 && e2.message) || e2))
+              this.fail('导出图片失败')
+            })
         },
       })
     },
@@ -355,12 +362,14 @@ export default {
     },
     /* 记下本地缩略：uni 临时文件会被系统清理，复制一份到持久目录再记路径 */
     rememberLocal(name, path) {
-      const base = (uni.env && uni.env.USER_DATA_PATH) ? uni.env.USER_DATA_PATH : ''
-      const dst = base + '/thumb_' + name
-      /* 复制失败也不影响主流程：直接记原路径（临时文件被清理后缩略图就没了而已） */
-      copyFile(path, dst)
-        .then(() => this.saveThumb(name, dst))
-        .catch(() => this.saveThumb(name, path))
+      /* 用 uni.saveFile 把临时文件移到持久目录（App 端支持）。
+       * 原来的 copyFile 走 plus.io.copyTo，实测「目标路径不存在」会失败。 */
+      saveFile(path)
+        .then(p => this.saveThumb(name, p))
+        .catch(e => {
+          console.log('[ebadge][crop] 存本地缩略失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.saveThumb(name, path)
+        })
     },
     saveThumb(name, path) {
       try {
