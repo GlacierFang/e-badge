@@ -35,6 +35,7 @@ static int s_menu_sel = 0;          /* 菜单选中项 */
 static int s_screen_off = 0;        /* 熄屏 */
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
+static int s_linked_prev = 0;
 
 static void enter_menu(void)
 {
@@ -94,6 +95,19 @@ void app_main(void)
         /* ---- 是否连着手机 ----
          * 没连上：整屏显示「等待手机蓝牙连接」，按键全部屏蔽（含长按熄屏）。 */
         int linked = ble_connected();
+        if (linked != s_linked_prev) {
+            /* 连接状态变了：复位界面状态。
+             * 断线前开着菜单 -> 收线；熄屏状态下连上 -> 唤醒（否则连上了还是黑屏）。 */
+            s_linked_prev = linked;
+            menu_close();
+            if (linked && s_screen_off) {
+                lcd_wake();
+                s_screen_off = 0;
+                gfx_set_dim(0);
+            }
+            cards_invalidate();
+            ESP_LOGI(TAG, "手机连接：%s", linked ? "已连接" : "已断开");
+        }
 
         /* ---- 按键 ---- */
         input_event_t ev = input_poll();

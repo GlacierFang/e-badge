@@ -8,8 +8,6 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/heap_caps.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include <stdio.h>

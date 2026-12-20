@@ -5,8 +5,6 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_random.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/heap_caps.h"
 #include "host/ble_att.h"
 #include "nimble/nimble_opt.h"   /* 先于 ble_sm.h：定义 NIMBLE_BLE_SM（来自 CONFIG_BT_NIMBLE_SM_*） */
 #include "host/ble_sm.h"
