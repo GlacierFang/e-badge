@@ -51,14 +51,6 @@ static void scan_dir(void)
     ESP_LOGI(TAG, "图库共 %d 张", s_count);
 }
 
-/* 二维码图片是否已上传（/spiflash/qr.jpg，App 传图时用文件名 qr.jpg） */
-int photo_has_qr(void)
-{
-    struct stat st;
-    char p[64];
-    snprintf(p, sizeof(p), "%s/qr.jpg", MOUNT_POINT);
-    return stat(p, &st) == 0;
-}
 
 int photo_store_init(void)
 {

@@ -23,6 +23,7 @@
 app_state_t g_state = {
     .weather_code = 2,      /* 多云 */
     .temp_c = 28,
+    .weather_valid = 0,     /* 没收到 App 数据前不显示任何天气内容 */
     .is_day = 1,
     .moon_phase = 85,
     .lamp_effect = 1,      /* 呼吸 */
@@ -65,7 +66,6 @@ static const char *weather_asset(int code)
 
 /* ---------------- 0 图库 ---------------- */
 static int s_gallery_drawn = -1;   /* 帧缓冲里当前放着哪张照片；-1=没有缓存 */
-static int s_qr_drawn = 0;          /* 二维码帧缓冲已画好 */
 
 static void gallery_render(void)
 {
@@ -147,6 +147,13 @@ static void weather_render(void)
     gfx_arc(120, 120, 100, 20, 160, 3, gfx_pal_line());
     gfx_arc(120, 120, 100, 20, 74, 3, gfx_color(0x7C, 0xC4, 0xE8));
 
+    if (!g_state.weather_valid) {
+        /* 没收到 App 数据：不编假数据，画一个「—」占位 */
+        gfx_fill_rect(48, 110, 26, 3, gfx_pal_muted());
+        gfx_text_cjk_center(150, "未同步", gfx_pal_muted());
+        return;
+    }
+
     char buf[8];
     snprintf(buf, sizeof(buf), "%d", g_state.temp_c);
     gfx_text_ascii(56, 104, buf, &font_12x24, gfx_pal_fg());
@@ -155,20 +162,7 @@ static void weather_render(void)
     gfx_text_cjk_center(150, weather_text(g_state.weather_code), gfx_pal_muted());
 }
 
-/* ---------------- 3 微信二维码 ---------------- */
-static void qr_render(void)
-{
-    /* 和相册一样是传图：App 传一张二维码图片 -> 设备存 qr.jpg -> 铺满圆屏显示 */
-    if (photo_has_qr()) {
-        if (jpg_draw_file("qr.jpg") == 0) { s_qr_drawn = 1; return; }
-    }
-    s_qr_drawn = 0;
-    gfx_draw_res("card_qr", 96, 78, 1);
-    gfx_text_cjk_center(142, "还没有二维码", gfx_pal_fg());
-    gfx_text_cjk_center(172, "用 App 上传", gfx_pal_muted());
-}
-
-/* ---------------- 4 电子木鱼 ---------------- */
+/* ---------------- 3 电子木鱼 ---------------- */
 static void woodfish_render(void)
 {
     int pct = 100;
@@ -210,7 +204,9 @@ static void woodfish_click(void)
     s_merit_at = (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-/* ---------------- 6 氛围灯 ---------------- */
+/* ---------------- 4 氛围灯 ----------------
+ * 约定（方案 A）：颜色与亮度**只由 App 设**，设备端按键只切效果。
+ * 除「彩虹」外的 5 个效果都吃 App 给的颜色；彩虹自己走色相环，不吃颜色。 */
 static void lamp_render(void)
 {
     uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
@@ -242,9 +238,8 @@ static void lamp_render(void)
         }
         case 3: { /* gradient */
             int k = (int)(50 + 50 * sinf(t * 0.001f));
-            r = r * k / 100;
-            g = g * (100 - k) / 100;
-            bright = 100;
+            /* 只改亮度，不改色相：颜色由 App 说了算 */
+            bright = bright * k / 100;
             break;
         }
         case 4: { /* rainbow */
@@ -270,6 +265,7 @@ static void lamp_render(void)
 }
 static void lamp_click(void)
 {
+    /* 设备端只切效果，颜色/亮度不动（它们归 App 管） */
     g_state.lamp_effect = (g_state.lamp_effect + 1) % 6;
 }
 
@@ -404,7 +400,6 @@ const card_t g_cards[CARD_COUNT] = {
     { gallery_render, gallery_tick, gallery_click, NULL, NULL },
     { clock_render,  NULL,        NULL,         NULL, NULL },
     { weather_render, NULL,       NULL,         NULL, NULL },
-    { qr_render,    NULL,        NULL,         NULL, NULL },
     { woodfish_render, NULL,     woodfish_click, NULL, NULL },
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
     { timer_render, timer_tick,  timer_click,  NULL, timer_long },
@@ -415,7 +410,7 @@ const card_t g_cards[CARD_COUNT] = {
 /* ---------------- 菜单（覆盖层） ---------------- */
 static int s_menu_open = 0;
 static const char *menu_labels[CARD_COUNT] = {
-    "图库", "时钟", "天气月相", "二维码", "木鱼",
+    "图库", "时钟", "天气月相", "木鱼",
     "氛围灯", "倒计时", "日历", "重置设备",
 };
 
@@ -436,7 +431,7 @@ void menu_render(int sel, int count)
     int idx[3] = { sel - 1, sel, sel + 1 };
     int xs[3] = { 16, 96, 176 };
     const char *icons[CARD_COUNT] = {
-        "card_gallery", "card_clock", "card_weather", "card_qr", "card_woodfish",
+        "card_gallery", "card_clock", "card_weather", "card_woodfish",
         "card_lamp", "card_timer", "card_calendar", "ui_check",
     };
     for (int k = 0; k < 3; k++) {
@@ -476,7 +471,6 @@ void cards_tick(uint32_t now_ms)
 void cards_invalidate(void)
 {
     s_gallery_drawn = -1;
-    s_qr_drawn = 0;
 }
 
 void cards_render(int card_id)
@@ -486,8 +480,19 @@ void cards_render(int card_id)
         int n = photo_count();
         if (n > 0 && s_gallery_drawn == (s_photo_idx % n)) return;  /* 帧缓冲还是这张图，别重解 */
     }
-    if (card_id == 3 && s_qr_drawn) return;   /* 二维码帧缓冲还是那张，别每帧重解 JPG */
     s_gallery_drawn = -1;
     gfx_clear(COL_BG);
     g_cards[card_id].render();
+}
+
+/* ---------------- 未连接手机时的整屏页 ----------------
+ * 不是卡片：没连上手机时整屏就这一页，按键全部屏蔽（见 main.c）。
+ * 连上之后立刻切回卡片界面。 */
+void cards_render_waiting(void)
+{
+    gfx_clear(COL_BG);
+    /* 蓝牙图标 24x24 -> 放大 3 倍 = 72x72，居中偏上 */
+    gfx_draw_res("ui_bluetooth", 120 - 36, 52, 3);
+    gfx_text_cjk_center(150, "等待手机蓝牙连接", gfx_pal_fg());
+    gfx_text_cjk_center(178, "打开 App 连接", gfx_pal_muted());
 }

@@ -22,7 +22,7 @@
     </view>
 
     <view class="card">
-      <text class="t-title">9 张卡怎么用（按菜单顺序）</text>
+      <text class="t-title">8 张卡怎么用（按菜单顺序）</text>
       <view v-for="(c, i) in cards" :key="i" class="crow">
         <text class="cname">{{ c.name }}</text>
         <text class="cdesc">{{ c.desc }}</text>
@@ -36,12 +36,6 @@
       <text class="t-sub">· 在设备图库卡上单击 = 立刻切下一张。</text>
       <text class="t-sub">· App 图片页长按缩略图 = 删掉设备上那张图。</text>
       <text class="t-tiny">照片按 240×240 方形存，圆屏只显示中间圆，四角看不到。</text>
-    </view>
-
-    <view class="card">
-      <text class="t-title">二维码</text>
-      <text class="t-sub">· App「卡片」页 → 选择二维码图片并上传：合成 240×240 白底、二维码 168×168 居中，显示在设备「二维码」卡。</text>
-      <text class="t-sub">· 没传过时设备显示占位提示。</text>
     </view>
 
     <view class="card">
@@ -78,7 +72,6 @@ export default {
         { name: '图库', desc: '照片轮播；单击切下一张；双击回菜单' },
         { name: '时钟', desc: '数字时钟 + 日期 + 星期；单击打开菜单' },
         { name: '天气', desc: '温度 + 天气图标 + 文案；单击打开菜单' },
-        { name: '二维码', desc: '显示 App 上传的二维码图片；没传过显示占位' },
         { name: '木鱼', desc: '单击敲一下 +1 功德（已保存）；双击回菜单' },
         { name: '氛围灯', desc: '单击换效果；双击回菜单' },
         { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },

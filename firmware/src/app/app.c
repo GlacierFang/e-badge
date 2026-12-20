@@ -8,6 +8,8 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/heap_caps.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include <stdio.h>
@@ -79,6 +81,8 @@ void ble_on_packet(const proto_pkt_t *pkt)
             if (json_int(json, "code", &v)) g_state.weather_code = v;
             if (json_int(json, "isDay", &v)) g_state.is_day = v;
             if (json_int(json, "moon", &v)) g_state.moon_phase = v;
+            /* 只有真的收到 App 的天气包，才允许显示天气内容（否则显示「未同步」） */
+            g_state.weather_valid = 1;
             break;
         }
         case PKG_SET_CARD: {
@@ -105,7 +109,9 @@ void ble_on_packet(const proto_pkt_t *pkt)
             if (pkt->len >= 5) {
                 g_state.lamp_effect = pkt->payload[0];
                 g_state.lamp_color = (pkt->payload[1] << 16) | (pkt->payload[2] << 8) | pkt->payload[3];
-                g_state.lamp_brightness = pkt->payload[4];
+                g_state.lamp_brightness = pkt->payload[4] > 100 ? 100 : pkt->payload[4];
+                ESP_LOGI(TAG, "氛围灯：效果 %d 颜色 #%06X 亮度 %d",
+                         g_state.lamp_effect, g_state.lamp_color, g_state.lamp_brightness);
             }
             break;
         }
@@ -176,8 +182,8 @@ void ble_on_packet(const proto_pkt_t *pkt)
             if (page < 0) page = 0;
             /* 这些缓冲不能放栈上：GATT 回调跑在 nimble_host 任务栈里，
              * 再叠加收包缓冲与发包缓冲会爆栈（Stack protection fault）。 */
-            char *names = (char *)pvPortMalloc(512);
-            char *out = (char *)pvPortMalloc(640);
+            char *names = (char *)malloc(512);
+            char *out = (char *)malloc(640);
             if (!names || !out) {
                 if (names) free(names);
                 if (out) free(out);

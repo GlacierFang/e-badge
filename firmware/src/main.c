@@ -91,9 +91,13 @@ void app_main(void)
     while (true) {
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
 
+        /* ---- 是否连着手机 ----
+         * 没连上：整屏显示「等待手机蓝牙连接」，按键全部屏蔽（含长按熄屏）。 */
+        int linked = ble_connected();
+
         /* ---- 按键 ---- */
         input_event_t ev = input_poll();
-        if (ev != EV_NONE) {
+        if (ev != EV_NONE && linked) {
             s_last_input = now;
             if (s_screen_off) {
                 lcd_wake();
@@ -140,9 +144,13 @@ void app_main(void)
             }
         }
 
-        /* ---- 空闲降亮 ---- */
+        /* ---- 空闲降亮 ----
+         * 单位：now / s_last_input 是**毫秒**，app_idle_sec() 是**秒**。
+         * 之前直接比 (now - s_last_input) > idle，等于把 60 秒阈值当成 60 毫秒：
+         * 开机 60ms 就进暗色板（文字全暗 = 「颜色渲染不对」），每次按键后又反复进出。 */
         int idle = app_idle_sec();
-        int want_dim = (!s_screen_off && idle > 0 && (now - s_last_input) > (uint32_t)idle) ? 1 : 0;
+        int want_dim = (!s_screen_off && idle > 0 &&
+                        (now - s_last_input) > (uint32_t)idle * 1000) ? 1 : 0;
         if (want_dim != gfx_dim()) {
             gfx_set_dim(want_dim);
             cards_invalidate();
@@ -157,7 +165,9 @@ void app_main(void)
         if (now - s_last_render >= 100) {
             s_last_render = now;
             if (!s_screen_off) {
-                if (menu_is_open()) {
+                if (!linked) {
+                    cards_render_waiting();
+                } else if (menu_is_open()) {
                     menu_render(s_menu_sel, CARD_COUNT);   /* 菜单整屏覆盖，不再在下面画卡片 */
                 } else {
                     cards_render(s_card);

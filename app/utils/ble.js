@@ -27,8 +27,6 @@ export const state = {
   freeKb: 0,
   currentCard: -1,
   supportedMask: 0,
-  authed: false,
-  authResult: null,   // AUTH_RESULT 最后一次结果: 0 成功 / 1 码错 / 2 未认证
   status: {},          // 设备状态快照（0x09 STATE）
   enabledMask: 0,
   mtu: 23,
@@ -240,7 +238,6 @@ export function onNotify() {
   uni.onBLEConnectionStateChange(res => {
     if (res.deviceId === state.deviceId) {
       state.connected = !!res.connected
-      if (!res.connected) state.authed = false
     }
   })
   uni.onBLECharacteristicValueChange(res => {
@@ -252,10 +249,6 @@ export function onNotify() {
     } else if (pkt.type === 0x09 && pkt.json) {
       // 设备状态快照：当前卡 / 木鱼功德 / 倒计时 / 灯效 / 图库张数 / 图片名
       state.status = pkt.json
-    } else if (pkt.type === 0x08) {
-      // AUTH_RESULT: 0 成功 / 1 码错 / 2 未认证
-      state.authResult = pkt.payload[0]
-      state.authed = (pkt.payload[0] === 0)
     } else if (pkt.type === 0x01 && pkt.json) {
       state.currentCard = pkt.json.card
       state.deviceName = pkt.json.name || state.deviceName

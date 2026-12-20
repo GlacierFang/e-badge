@@ -14,13 +14,13 @@
     </view>
 
     <view class="card tip">
-      <text class="muted">这个 App 只负责连接设备和给设备送数据（图片/二维码/氛围灯/时间/天气）。卡片切换、按键操作都在设备上完成。</text>
+      <text class="t-tiny">这个 App 只负责连接设备和给设备送数据（图片 / 氛围灯 / 时间 / 天气）。卡片切换、按键操作都在设备上完成。</text>
     </view>
 
     <!-- 未连接：搜索 → 点设备 → 连接（无配对码、无绑定） -->
     <view v-if="!connected" class="card hint">
       <text class="big">未连接</text>
-      <text class="muted">点「搜索设备」→ 选中 E-Badge → 连上就能配置（没有配对码、没有绑定）。</text>
+      <text class="t-tiny">点「搜索设备」→ 选中 E-Badge → 连上就能配置（没有配对码、没有绑定）。</text>
       </view>
       <view class="btn" @click="doScan">{{ scanning ? '搜索中…' : '搜索设备' }}</view>
       <view v-if="devices.length" class="devlist">
@@ -36,7 +36,7 @@
     <!-- 已连接 -->
     <view v-else class="card hint">
       <text class="big">已连接</text>
-      <text class="muted">可以到「图片」「卡片」「设置」页给设备送数据。</text>
+      <text class="t-tiny">可以到「图片」「卡片」「设置」页给设备送数据。</text>
     </view>
   </view>
 </template>

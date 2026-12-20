@@ -1,14 +1,14 @@
 <template>
   <view class="page">
     <view class="card row between" @click="openHelp">
-      <text>使用说明</text>
+      <text class="t-body">使用说明</text>
       <text class="accent">查看 ›</text>
     </view>
 
 
     <view class="card">
       <view class="row between">
-        <text>所在城市</text>
+        <text class="t-body">所在城市</text>
         <text class="accent">{{ city.name || '未设置' }}</text>
       </view>
       <view class="row" style="margin-top:10px">
@@ -21,23 +21,23 @@
           <text class="muted">{{ c.admin }} {{ c.country }}</text>
         </view>
       </view>
-      <text class="muted">城市决定 App 取天气用的经纬度；天气和时间都由 App 推给设备。</text>
+      <text class="t-tiny">城市决定 App 取天气用的经纬度；天气和时间都由 App 推给设备。</text>
     </view>
 
     <view class="card">
       <view class="row between">
-        <text>空闲降亮</text>
+        <text class="t-body">空闲降亮</text>
         <view class="row">
           <text v-for="o in idles" :key="o.v" class="chip" :class="{ on: idle === o.v }"
                 @click="pickIdle(o.v)">{{ o.name }}</text>
         </view>
       </view>
-      <text class="muted">无操作超过这个时间，屏幕切到暗色待机（时钟仍在走）。长按按键是彻底熄屏。</text>
+      <text class="t-tiny">无操作超过这个时间，屏幕切到暗色待机（时钟仍在走）。长按按键是彻底熄屏。</text>
     </view>
 
 
-    <view class="card muted">
-      <text>小徽章 · 电子吧唧 E-Badge 配置端</text>
+    <view class="card">
+      <text class="t-tiny">小徽章 · 电子吧唧 E-Badge 配置端</text>
     </view>
   </view>
 </template>

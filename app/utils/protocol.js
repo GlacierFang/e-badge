@@ -14,8 +14,6 @@ export const PKG = {
   HEARTBEAT: 0x03,
   IMG_PROGRESS: 0x04,
   BUTTON: 0x05,
-  NET_STATUS: 0x06,
-  WIFI_CRED: 0x07,
   STATE: 0x09,
   PHOTO_LIST: 0x20,
 
@@ -29,8 +27,6 @@ export const PKG = {
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
   DEL_PHOTO: 0x1E,
-  AUTH: 0x1A,
-  AUTH_RESULT: 0x08,
 }
 
 /* CRC16-CCITT */

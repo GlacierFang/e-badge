@@ -21,7 +21,6 @@
 #define PKG_HEARTBEAT     0x03
 #define PKG_IMG_PROGRESS  0x04
 #define PKG_BUTTON        0x05
-#define PKG_AUTH_RESULT   0x08
 #define PKG_STATE         0x09
 
 #define PKG_SET_TIME      0x10
@@ -31,7 +30,6 @@
 #define PKG_SET_IMG_META  0x16
 #define PKG_IMG_CHUNK     0x17
 #define PKG_PING          0x19
-#define PKG_AUTH          0x1A
 #define PKG_SET_LAMP      0x1B
 #define PKG_SET_IDLE      0x1C
 #define PKG_DEL_PHOTO     0x1E

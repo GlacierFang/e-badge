@@ -5,6 +5,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_random.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/heap_caps.h"
 #include "host/ble_att.h"
 #include "nimble/nimble_opt.h"   /* 先于 ble_sm.h：定义 NIMBLE_BLE_SM（来自 CONFIG_BT_NIMBLE_SM_*） */
 #include "host/ble_sm.h"
@@ -25,30 +27,6 @@
 #include <string.h>
 
 static const char *TAG = "ble";
-
-/* SMP/HCI 错误码 -> 可读串（用字面量，避免不同 nimble 版本的常量名差异） */
-static const char *sm_err_str(int st)
-{
-    switch (st) {
-    case 0x00: return "OK";
-    case 0x01: return "PASSKEY";
-    case 0x02: return "OOB";
-    case 0x03: return "AUTHREQ";
-    case 0x04: return "CONFIRM_MISMATCH";
-    case 0x05: return "PAIR_NOT_SUPP";
-    case 0x06: return "ENC_KEY_SZ";
-    case 0x07: return "CMD_NOT_SUPP";
-    case 0x08: return "UNSPECIFIED";
-    case 0x09: return "REPEATED";
-    case 0x0a: return "INVAL";
-    case 0x0b: return "DHKEY";
-    case 0x0c: return "NUMCMP";
-    case 0x0d: return "ALREADY";
-    case 0x0e: return "CROSS_TRANS";
-    case 0x0f: return "KEY_REJ";
-    default:   return "?";
-    }
-}
 
 static const ble_uuid128_t UUID_SVC =
     BLE_UUID128_INIT(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x80,
@@ -123,7 +101,7 @@ int ble_send_to(uint16_t conn, uint8_t type, const uint8_t *payload, int len)
     }
     /* 堆上分配：这个函数既可能被 nimble_host 任务（GATT 回调）调用，
      * 也可能被主循环调用，静态缓冲会串，栈上又太大。 */
-    uint8_t *buf = (uint8_t *)pvPortMalloc(PROTO_HDR_LEN + PROTO_MAX_PAYLOAD);
+    uint8_t *buf = (uint8_t *)malloc(PROTO_HDR_LEN + PROTO_MAX_PAYLOAD);
     if (!buf) return -1;
     int n = proto_encode(type, payload, len, s_tx_seq++, buf, PROTO_HDR_LEN + PROTO_MAX_PAYLOAD);
     if (n < 0) { free(buf); return -1; }
@@ -230,11 +208,14 @@ int ble_current_card(void)
 
 void ble_send_state(void)
 {
-    char json[200];
+    char json[260];
     snprintf(json, sizeof(json),
-        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,\"lamp\":%d,\"photos\":%d,\"interval\":%d}",
+        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,"
+        "\"lamp\":%d,\"lampColor\":%d,\"lampBrightness\":%d,"
+        "\"photos\":%d,\"interval\":%d,\"weatherValid\":%d}",
         s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
-        g_state.lamp_effect, photo_count(), g_state.gallery_interval);
+        g_state.lamp_effect, g_state.lamp_color, g_state.lamp_brightness,
+        photo_count(), g_state.gallery_interval, g_state.weather_valid);
     ble_send(PKG_STATE, (const uint8_t *)json, (int)strlen(json));
 }
 
