@@ -45,7 +45,7 @@
 import { send, sendOnce, state, maxChunkPayload } from '../../utils/ble.js'
 import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
-import { readFileBytes, copyFile } from '../../utils/file.js'
+import { readFileBytes, copyFile, toAbsolutePath } from '../../utils/file.js'
 
 const W = 240
 function dist2(dx, dy) { return Math.sqrt(dx * dx + dy * dy) }
@@ -228,7 +228,8 @@ export default {
     },
     /* 读本地图片文件 -> 发元数据 -> 分片 */
     readAndSend(path) {
-      readFileBytes(path)
+      /* canvas 导出给的是相对路径（_doc/...），转成绝对路径更稳 */
+      readFileBytes(toAbsolutePath(path))
         .then(bytes => {
           console.log('[ebadge][crop] readFile 成功，字节数 ' + bytes.length)
           if (!bytes.length) throw new Error('读到的图片是空的')
