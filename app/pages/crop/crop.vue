@@ -229,8 +229,14 @@ export default {
     /* 读本地图片文件 -> 发元数据 -> 分片 */
     readAndSend(path) {
       /* canvas 导出给的是相对路径（_doc/...），转成绝对路径更稳 */
+      /* 总超时：任何一级静默不回调，8 秒后也要有个了断，不能永远停在 0% */
+      this._readTimer = setTimeout(() => {
+        console.log('[ebadge][crop] 读图超时（8s），改用 compressImage 直接压')
+        this.exportViaCompress()
+      }, 8000)
       readFileBytes(toAbsolutePath(path))
         .then(bytes => {
+          clearTimeout(this._readTimer)
           console.log('[ebadge][crop] readFile 成功，字节数 ' + bytes.length)
           if (!bytes.length) throw new Error('读到的图片是空的')
           const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
@@ -242,7 +248,42 @@ export default {
             })
         })
         .catch(e => {
+          clearTimeout(this._readTimer)
           console.log('[ebadge][crop] 读图/下发失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.fail((e && (e.message || e.errMsg)) || '下发失败')
+        })
+    },
+    /* 最后兜底：uni.compressImage 把原图压成 240x240 再下发 */
+    exportViaCompress() {
+      if (this._exported2) return
+      this._exported2 = true
+      uni.compressImage({
+        src: this.src,
+        quality: 85,
+        compressedWidth: 240,
+        compressedHeight: 240,
+        success: r => this.readAndSend2(r.tempFilePath),
+        fail: e => {
+          console.log('[ebadge][crop] compressImage 也失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.fail('导出图片失败')
+        },
+      })
+    },
+    readAndSend2(path) {
+      readFileBytes(toAbsolutePath(path))
+        .then(bytes => {
+          console.log('[ebadge][crop] compressImage 路径读取成功，字节数 ' + bytes.length)
+          if (!bytes.length) throw new Error('读到的图片是空的')
+          const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
+          const meta = { name, size: bytes.length, crc32: crc32(bytes) }
+          return sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
+            .then(() => {
+              console.log('[ebadge][crop] SET_IMG_META 已发出')
+              this.chunk(bytes, name)
+            })
+        })
+        .catch(e => {
+          console.log('[ebadge][crop] compressImage 路径也失败：' + ((e && (e.errMsg || e.message)) || e))
           this.fail((e && (e.message || e.errMsg)) || '下发失败')
         })
     },
