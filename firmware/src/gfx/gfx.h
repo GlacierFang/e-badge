@@ -37,18 +37,20 @@ extern const font_t font_16x32;
 #define COL_FG      gfx_color(0xE8, 0xEC, 0xF2)
 #define COL_MUTED   gfx_color(0x8A, 0x94, 0xA6)
 #define COL_ACCENT  gfx_color(0xFF, 0xC2, 0x4B)
-#define COL_DIM_BG  gfx_color(0x06, 0x07, 0x0A)
-#define COL_DIM_FG  gfx_color(0x4A, 0x50, 0x5A)
-#define COL_DIM_MUT gfx_color(0x33, 0x38, 0x42)
-#define COL_DIM_ACC gfx_color(0x6B, 0x53, 0x1E)
+#define COL_LINE    gfx_color(0x3A, 0x42, 0x52)
 
 uint16_t gfx_color(uint8_t r, uint8_t g, uint8_t b);
+/* 待机暗色板**自动派生**：正常色 x 0.45（不再手写死一套 COL_DIM_*） */
+#define GFX_DIM_K 45
+uint16_t gfx_dim_color(uint8_t r, uint8_t g, uint8_t b);
 /* 调色板助手：降亮待机时自动换成暗色板 */
 uint16_t gfx_pal_bg(void);
 uint16_t gfx_pal_fg(void);
 uint16_t gfx_pal_muted(void);
 uint16_t gfx_pal_accent(void);
 uint16_t gfx_pal_line(void);
+/* 大字浮雕的暗部（比背景更暗） */
+uint16_t gfx_pal_shadow(void);
 
 void gfx_init(void);
 void gfx_clear(uint16_t color);
@@ -66,6 +68,9 @@ void gfx_draw_rect_outline(int x, int y, int w, int h, uint16_t color);
 
 void gfx_text_ascii(int x, int y, const char *s, const font_t *font, uint16_t color);
 void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t color);
+/* 大字浮雕：先在 (+1,+1) 画一遍暗色，再画正色 —— 零额外 flash 成本 */
+void gfx_text_ascii_center_emboss(int y, const char *s, const font_t *font,
+                                  uint16_t fg, uint16_t shadow);
 void gfx_text_cjk(int x, int y, const char *s, uint16_t color);
 void gfx_text_cjk_center(int y, const char *s, uint16_t color);
 /* 混合文本像素宽度（UTF-8 解码后按字形算） */

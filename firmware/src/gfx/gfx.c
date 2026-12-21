@@ -11,6 +11,12 @@
 static uint16_t s_fb[GFX_W * GFX_H];
 static int s_dim = 0;
 
+/* 背景纵深：纯色 -> 中心亮度 +6% 的径向渐变。
+ * 按「到中心的距离平方」查表（表长 1900，索引 = d2>>4），省掉逐像素 sqrt。 */
+#define GRAD_STEP 16
+#define GRAD_MAX  1900
+static uint16_t s_grad[2][GRAD_MAX];   /* [0]=正常 [1]=待机暗色 */
+
 const font_t font_6x12  = { font_ascii_1206, 6,  12, 12 };
 const font_t font_8x16  = { font_ascii_1608, 8,  16, 16 };
 const font_t font_12x24 = { font_ascii_2412, 12, 24, 48 };
@@ -22,10 +28,33 @@ uint16_t gfx_color(uint8_t r, uint8_t g, uint8_t b)
     return (uint16_t)(0xFFFF - v);   /* 反显补偿 */
 }
 
+/* 生成背景渐变表：中心比边缘亮 6%（待机版再整体 x0.45） */
+static void grad_build(int dim, uint16_t *out)
+{
+    for (int i = 0; i < GRAD_MAX; i++) {
+        double d2 = (double)i * GRAD_STEP;
+        double dist = sqrt(d2);
+        double t = dist / 118.0;
+        if (t > 1.0) t = 1.0;
+        double k = 1.06 - 0.06 * t * t;      /* 中心 1.06 -> 边缘 1.00 */
+        int r = (int)(0x0E * k + 0.5);
+        int g = (int)(0x11 * k + 0.5);
+        int b = (int)(0x16 * k + 0.5);
+        if (dim) {
+            r = r * GFX_DIM_K / 100;
+            g = g * GFX_DIM_K / 100;
+            b = b * GFX_DIM_K / 100;
+        }
+        out[i] = gfx_color((uint8_t)r, (uint8_t)g, (uint8_t)b);
+    }
+}
+
 void gfx_init(void)
 {
     memset(s_fb, 0, sizeof(s_fb));
     s_dim = 0;
+    grad_build(0, s_grad[0]);
+    grad_build(1, s_grad[1]);
 }
 
 void gfx_set_dim(int dim)
@@ -39,18 +68,34 @@ int gfx_dim(void)
 }
 
 
-uint16_t gfx_pal_bg(void)    { return s_dim ? COL_DIM_BG  : COL_BG; }
-uint16_t gfx_pal_fg(void)    { return s_dim ? COL_DIM_FG  : COL_FG; }
-uint16_t gfx_pal_muted(void) { return s_dim ? COL_DIM_MUT : COL_MUTED; }
-uint16_t gfx_pal_accent(void){ return s_dim ? COL_DIM_ACC : COL_ACCENT; }
-uint16_t gfx_pal_line(void)  { return s_dim ? COL_DIM_MUT : gfx_color(0x3A, 0x42, 0x52); }
+/* 暗色板 = 正常色 x 0.45（自动派生，改色板时不用再手工维护一套暗色） */
+uint16_t gfx_dim_color(uint8_t r, uint8_t g, uint8_t b)
+{
+    return gfx_color((uint8_t)(r * GFX_DIM_K / 100),
+                     (uint8_t)(g * GFX_DIM_K / 100),
+                     (uint8_t)(b * GFX_DIM_K / 100));
+}
+
+uint16_t gfx_pal_bg(void)    { return s_dim ? gfx_dim_color(0x0E, 0x11, 0x16) : COL_BG; }
+uint16_t gfx_pal_fg(void)    { return s_dim ? gfx_dim_color(0xE8, 0xEC, 0xF2) : COL_FG; }
+uint16_t gfx_pal_muted(void) { return s_dim ? gfx_dim_color(0x8A, 0x94, 0xA6) : COL_MUTED; }
+uint16_t gfx_pal_accent(void){ return s_dim ? gfx_dim_color(0xFF, 0xC2, 0x4B) : COL_ACCENT; }
+uint16_t gfx_pal_line(void)  { return s_dim ? gfx_dim_color(0x3A, 0x42, 0x52) : COL_LINE; }
+uint16_t gfx_pal_shadow(void){ return s_dim ? gfx_dim_color(0x06, 0x07, 0x0A) : gfx_color(0x06, 0x07, 0x0A); }
 
 void gfx_clear(uint16_t color)
 {
-    uint16_t c = s_dim ? COL_DIM_BG : COL_BG;
     (void)color;
-    for (int i = 0; i < GFX_W * GFX_H; i++) {
-        s_fb[i] = c;
+    const uint16_t *g = s_grad[s_dim ? 1 : 0];
+    for (int y = 0; y < GFX_H; y++) {
+        int dy = y - 120;
+        uint16_t *row = &s_fb[y * GFX_W];
+        for (int x = 0; x < GFX_W; x++) {
+            int dx = x - 120;
+            int idx = (dx * dx + dy * dy) >> 4;
+            if (idx >= GRAD_MAX) idx = GRAD_MAX - 1;
+            row[x] = g[idx];
+        }
     }
 }
 
@@ -183,6 +228,20 @@ void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t co
     int x = (GFX_W - w) / 2;
     if (x < 0) x = 0;
     gfx_text_ascii(x, y, s, font, color);
+}
+
+/* 大字浮雕：暗色在 (+1,+1) 画一遍，正色再画一遍 —— 看起来有厚度，
+ * 成本就是多画一次字（无额外资源）。 */
+void gfx_text_ascii_center_emboss(int y, const char *s, const font_t *font,
+                                  uint16_t fg, uint16_t shadow)
+{
+    int len = 0;
+    for (const char *p = s; *p; p++) len++;
+    int w = len * (font->w + 1) - 1;
+    int x = (GFX_W - w) / 2;
+    if (x < 0) x = 0;
+    gfx_text_ascii(x + 1, y + 1, s, font, shadow);
+    gfx_text_ascii(x, y, s, font, fg);
 }
 
 /** UTF-8 解码一个码位；非法字节当 '?' 处理。返回后继指针。 */

@@ -24,11 +24,19 @@ void boot_anim_run(void)
 
         gfx_clear(COL_BG);
 
-        /* 圆环脉冲：每 1 秒一轮，半径 12 -> 104 */
-        int ph = (int)(el % 1000);
-        int r = 12 + ph * 92 / 700;
-        if (r > 104) r = 104;
-        gfx_ring(120, 120, r, 3, gfx_pal_accent());
+        /* 圆环脉冲：每 1 秒一轮，半径 12 -> 104；后面拖两三个残影环（越来越淡） */
+        for (int k = 0; k < 4; k++) {
+            int el_k = (int)el - k * 160;          /* 每一环滞后 160ms */
+            if (el_k < 0) continue;
+            int r = 12 + el_k * 92 / 700;
+            if (r > 104) r = 104;
+            int fade = 100 - k * 25;                /* 100% / 75% / 50% / 25% */
+            if (fade <= 0) continue;
+            uint16_t c = gfx_color((uint8_t)(0xFF * fade / 100),
+                                   (uint8_t)(0xC2 * fade / 100),
+                                   (uint8_t)(0x4B * fade / 100));
+            gfx_ring(120, 120, r, 3, c);
+        }
 
         /* 图标：前 500ms 从 70% 放大到 100% */
         int ip = el < 500 ? (int)el : 500;

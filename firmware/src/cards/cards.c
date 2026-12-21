@@ -42,6 +42,34 @@ static uint32_t s_gallery_at = 0;
 static int      s_photo_idx = 0;
 static uint32_t s_last_tick = 0;
 
+/* ---------------- 共享卡面骨架（2026-12-21 视觉升级定稿） ----------------
+ * 外环 r=100 / 线宽 3 / 底色 line / 进度弧 accent / 起点统一 -90 度顺时针
+ * 三条基线：大字 16x32 @ y=96 · 次行 16x16 @ y=146 · 末行 16x16 @ y=170
+ * accent 只表示「这一张唯一的焦点」，其余一律 fg / muted。 */
+#define CARD_RING_R 100
+#define CARD_BIG_Y   96
+#define CARD_MID_Y   146
+#define CARD_LOW_Y   170
+
+static void card_ring(void)
+{
+    gfx_ring(120, 120, CARD_RING_R, 3, gfx_pal_line());
+}
+
+/* 进度弧：从 12 点方向（-90 度）顺时针走 deg 度 */
+static void card_progress(int deg)
+{
+    if (deg <= 0) return;
+    if (deg > 360) deg = 360;
+    gfx_arc(120, 120, CARD_RING_R, -90, -90 + deg, 3, gfx_pal_accent());
+}
+
+/* 大字（唯一带浮雕的字号） */
+static void card_big(int y, const char *s)
+{
+    gfx_text_ascii_center_emboss(y, s, &font_16x32, gfx_pal_fg(), gfx_pal_shadow());
+}
+
 /* 天气码 -> 素材名 */
 static const char *weather_asset(int code)
 {
@@ -82,17 +110,17 @@ static void gallery_render(void)
         }
         /* 有图但解不出来：明确说「解码失败」，别显示「还没有照片」误导 */
         s_gallery_failed = idx;
-        gfx_draw_res("card_gallery", 96, 78, 1);
-        gfx_text_cjk_center(142, "图片无法显示", gfx_pal_fg());
-        gfx_text_cjk_center(172, "重新上传试试", gfx_pal_muted());
+        gfx_draw_res("card_gallery", 96, 60, 1);
+        gfx_text_cjk_center(CARD_MID_Y, "图片无法显示", gfx_pal_fg());
+        gfx_text_cjk_center(CARD_LOW_Y, "重新上传试试", gfx_pal_muted());
         s_gallery_drawn = -1;
         return;
     }
     s_gallery_drawn = -1;
     /* 还没有照片：正经占位页 */
-    gfx_draw_res("card_gallery", 96, 78, 1);
-    gfx_text_cjk_center(142, "还没有照片", gfx_pal_fg());
-    gfx_text_cjk_center(172, "用 App 上传", gfx_pal_muted());
+    gfx_draw_res("card_gallery", 96, 60, 1);
+    gfx_text_cjk_center(CARD_MID_Y, "还没有照片", gfx_pal_fg());
+    gfx_text_cjk_center(CARD_LOW_Y, "用 App 上传", gfx_pal_muted());
 }
 static void gallery_tick(uint32_t now)
 {
@@ -118,17 +146,25 @@ static void clock_render(void)
     char buf[40];
     snprintf(buf, sizeof(buf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
 
-    gfx_arc(120, 120, 100, 200, 340, 3, gfx_pal_line());
+    card_ring();
     int mins = tmv.tm_hour * 60 + tmv.tm_min;
-    gfx_arc(120, 120, 100, 200, 200 + (int)(140.0 * mins / 720.0), 3, gfx_pal_accent());
+    card_progress((int)(360.0 * mins / 1440.0));   /* 一天的进度 */
 
-    gfx_text_ascii_center(96, buf, &font_16x32, gfx_pal_fg());
+    /* 秒刻度：r=92 上的 60 个点，每秒跳一格，当前秒用 accent */
+    for (int s = 0; s < 60; s++) {
+        double rad = (s * 6.0 - 90.0) * 0.0174532925;
+        int x = 120 + (int)(92.0 * cos(rad));
+        int y = 120 + (int)(92.0 * sin(rad));
+        gfx_fill_circle(x, y, 1, (s == tmv.tm_sec) ? gfx_pal_accent() : gfx_pal_line());
+    }
 
-    const char *wd[] = { "日", "一", "二", "三", "四", "五", "六" };
+    card_big(CARD_BIG_Y, buf);
+
+    const char *wd[] = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
     char d[40];
     snprintf(d, sizeof(d), "%d月%d日", tmv.tm_mon + 1, tmv.tm_mday);
-    gfx_text_cjk_center(146, d, gfx_pal_muted());
-    gfx_text_cjk_center(170, wd[tmv.tm_wday % 7], gfx_pal_muted());
+    gfx_text_cjk_center(CARD_MID_Y, d, gfx_pal_muted());
+    gfx_text_cjk_center(CARD_LOW_Y, wd[tmv.tm_wday % 7], gfx_pal_muted());
 }
 
 /* WMO 天气码 -> 中文描述 */
@@ -163,8 +199,8 @@ static void moon_render(int cx, int cy, int r, int pct)
     double f = pct / 100.0;
     double ca = 2.0 * f - 1.0;          /* cos a */
     double sa = sqrt(1.0 - ca * ca);    /* sin a（f=0 或 1 时为 0） */
-    uint16_t lit = gfx_color(0xF2, 0xF4, 0xF8);
-    uint16_t dark = gfx_color(0x1C, 0x20, 0x28);
+    uint16_t lit = gfx_pal_fg();     /* 亮面 */
+    uint16_t dark = gfx_pal_bg();    /* 暗面（跟背景一个调子） */
     for (int y = -r; y <= r; y++) {
         for (int x = -r; x <= r; x++) {
             double X = (double)x / r, Y = (double)y / r;
@@ -179,32 +215,35 @@ static void moon_render(int cx, int cy, int r, int pct)
 
 static void weather_render(void)
 {
-    gfx_arc(120, 120, 100, 200, 340, 3, gfx_pal_line());
-    gfx_arc(120, 120, 100, 200, 262, 3, gfx_pal_accent());
-    gfx_arc(120, 120, 100, 20, 160, 3, gfx_pal_line());
-    gfx_arc(120, 120, 100, 20, 74, 3, gfx_color(0x7C, 0xC4, 0xE8));
+    card_ring();
 
-    /* 月相：只有真收到 App 的月相数据才画（否则不画，别显示编出来的 85%） */
-    if (g_state.weather_valid) {
-        moon_render(120, 58, 11, g_state.moon_phase);
-        char mp[8];
-        snprintf(mp, sizeof(mp), "%d%%", g_state.moon_phase);
-        gfx_text_ascii_center(74, mp, &font_6x12, gfx_pal_muted());
-    }
+    /* 天气图标挪到顶部（缩到 150%，避开外环） */
+    gfx_draw_res_scaled(g_state.is_day ? weather_asset(g_state.weather_code)
+                                        : "weather_clear_night",
+                         120, 54, 150);
 
     if (!g_state.weather_valid) {
-        /* 没收到 App 数据：不编假数据，画一个「—」占位 */
-        gfx_fill_rect(48, 112, 26, 3, gfx_pal_muted());
-        gfx_text_cjk_center(150, "未同步", gfx_pal_muted());
+        /* 没收到 App 数据：不编假数据 */
+        card_big(CARD_BIG_Y, "--");
+        gfx_text_cjk_center(CARD_MID_Y, "未同步", gfx_pal_muted());
         return;
     }
 
+    /* 月相进度（accent：这张卡唯一的焦点） */
+    card_progress(g_state.moon_phase * 360 / 100);
+
     char buf[8];
     snprintf(buf, sizeof(buf), "%d", g_state.temp_c);
-    gfx_text_ascii(56, 104, buf, &font_12x24, gfx_pal_fg());
-    gfx_draw_res(g_state.is_day ? weather_asset(g_state.weather_code) : "weather_clear_night",
-                 136, 92, 2);
-    gfx_text_cjk_center(150, weather_text(g_state.weather_code), gfx_pal_muted());
+    card_big(CARD_BIG_Y, buf);
+    gfx_text_cjk_center(CARD_MID_Y, weather_text(g_state.weather_code), gfx_pal_muted());
+
+    /* 末行：月相（小月盘 + 文字，字库里没有实心圆符号） */
+    char mp[24];
+    snprintf(mp, sizeof(mp), "月相 %d%%", g_state.moon_phase);
+    int mw = gfx_text_cjk_width(mp);
+    int mx = (GFX_W - (mw + 24)) / 2;
+    moon_render(mx + 8, CARD_LOW_Y + 8, 8, g_state.moon_phase);
+    gfx_text_cjk(mx + 22, CARD_LOW_Y, mp, gfx_pal_muted());
 }
 
 /* ---------------- 3 电子木鱼 ---------------- */
@@ -217,11 +256,12 @@ static void woodfish_render(void)
             pct = 92 + (int)(dt * 8 / 120);   /* 92% -> 100% 回弹 */
         }
     }
-    gfx_draw_res_scaled("bitmap_woodfish", 120, 102, pct);
-    gfx_text_cjk(84, 162, "功德", gfx_pal_fg());
+    /* 图形上移到顶部（缩到 75% 免得压住大字） */
+    gfx_draw_res_scaled("bitmap_woodfish", 120, 58, pct * 75 / 100);
     char m[40];
     snprintf(m, sizeof(m), "%d", g_state.merit);
-    gfx_text_ascii(120, 164, m, &font_8x16, gfx_pal_accent());
+    card_big(CARD_BIG_Y, m);
+    gfx_text_cjk_center(CARD_MID_Y, "功德", gfx_pal_muted());
 }
 /* 木鱼功德：存 NVS（命名空间 ebadge，键 merit），重启不丢 */
 static void merit_load(void)
@@ -278,7 +318,6 @@ static void lamp_render(void)
                     gfx_pixel(x, y, c);
                 }
             }
-            gfx_text_ascii_center(196, "MARQUEE", &font_8x16, gfx_color(0x2A, 0x1C, 0x04));
             return;
         }
         case 3: { /* gradient */
@@ -319,18 +358,16 @@ static void timer_render(void)
 {
     int left = g_state.timer_left;
     int total = g_state.timer_total > 0 ? g_state.timer_total : 1;
-    gfx_ring(120, 120, 96, 3, gfx_pal_line());
-    int deg = (int)(-90 + 360.0 * (total - left) / total);
-    if (deg > -90) gfx_arc(120, 120, 96, -90, deg, 3, gfx_pal_accent());
+    card_ring();
+    card_progress((int)(360.0 * (total - left) / total));
 
     char buf[40];
     snprintf(buf, sizeof(buf), "%02d:%02d", left / 60, left % 60);
-    gfx_text_ascii_center(96, buf, &font_16x32, gfx_pal_fg());
-    gfx_text_cjk_center(146, g_state.timer_running ? "进行中" : "待开始", gfx_pal_muted());
+    card_big(CARD_BIG_Y, buf);
+    gfx_text_cjk_center(CARD_MID_Y, g_state.timer_running ? "进行中" : "待开始", gfx_pal_muted());
     char m[40];
-    snprintf(m, sizeof(m), "%d min", total / 60);
-    gfx_text_ascii_center(170, m, &font_6x12, gfx_pal_muted());
-    gfx_text_cjk_center(190, "长按换时长", gfx_pal_muted());
+    snprintf(m, sizeof(m), "共 %d 分钟", total / 60);
+    gfx_text_cjk_center(CARD_LOW_Y, m, gfx_pal_muted());
 }
 static void timer_click(void)
 {
@@ -374,36 +411,37 @@ static void calendar_render(void)
     localtime_r(&now, &tmv);
     int yy = tmv.tm_year + 1900;
 
-    /* 公历 */
-    char mon[40];
-    snprintf(mon, sizeof(mon), "%d月", tmv.tm_mon + 1);
-    gfx_text_cjk_center(52, mon, gfx_pal_muted());
+    card_ring();
+
+    /* 节气（寿星公式，误差 ±1 天） */
+    int tidx = -1, tnext = 0, tleft = 0;
+    cal_current_term(yy, tmv.tm_mon + 1, tmv.tm_mday, &tidx, &tnext, &tleft);
+
+    /* 顶部小字：月份 + 节气（原来 5 行压成 3 行） */
+    char top[48];
+    if (tidx >= 0) {
+        snprintf(top, sizeof(top), "%d月|%s", tmv.tm_mon + 1, cal_term_name(tidx));
+    } else {
+        snprintf(top, sizeof(top), "%d月|距%s%d天", tmv.tm_mon + 1, cal_term_name(tnext), tleft);
+    }
+    gfx_text_cjk_center(52, top, gfx_pal_muted());
+
+    /* 大字：日 */
     char day[40];
     snprintf(day, sizeof(day), "%d", tmv.tm_mday);
-    gfx_text_ascii_center(74, day, &font_16x32, gfx_pal_fg());
+    card_big(CARD_BIG_Y, day);
 
     /* 农历（本地查表 1900..2100） */
     cal_lunar_t lun;
     if (cal_to_lunar(yy, tmv.tm_mon + 1, tmv.tm_mday, &lun) == 0) {
         char ltext[24];
         snprintf(ltext, sizeof(ltext), "%s%s%s", lun.leap ? "闰" : "", lun.name, lun.day_name);
-        gfx_text_cjk_center(118, ltext, gfx_pal_accent());
-    }
-
-    /* 节气（寿星公式，误差 ±1 天） */
-    int tidx = -1, tnext = 0, tleft = 0;
-    cal_current_term(yy, tmv.tm_mon + 1, tmv.tm_mday, &tidx, &tnext, &tleft);
-    if (tidx >= 0) {
-        gfx_text_cjk_center(144, cal_term_name(tidx), gfx_pal_muted());
-    } else {
-        char t[24];
-        snprintf(t, sizeof(t), "距%s %d天", cal_term_name(tnext), tleft);
-        gfx_text_cjk_center(144, t, gfx_pal_muted());
+        gfx_text_cjk_center(CARD_MID_Y, ltext, gfx_pal_accent());
     }
 
     /* 星期 */
     static const char *wd[7] = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
-    gfx_text_cjk_center(170, wd[cal_weekday(yy, tmv.tm_mon + 1, tmv.tm_mday)], gfx_pal_muted());
+    gfx_text_cjk_center(CARD_LOW_Y, wd[cal_weekday(yy, tmv.tm_mon + 1, tmv.tm_mday)], gfx_pal_muted());
 }
 
 
@@ -413,13 +451,13 @@ static void clear_dev_render(void)
 {
     uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
     int armed = (s_reset_until && (int32_t)(s_reset_until - now) > 0);
-    gfx_draw_res("ui_check", 96, 70, 2);
+    gfx_draw_res("ui_check", 96, 72, 2);      /* 48x48，中心在 y=96 */
     if (!armed) {
-        gfx_text_cjk_center(130, "重置设备", gfx_pal_fg());
-        gfx_text_cjk_center(160, "单击继续", gfx_pal_muted());
+        gfx_text_cjk_center(CARD_MID_Y, "重置设备", gfx_pal_fg());
+        gfx_text_cjk_center(CARD_LOW_Y, "6 秒内再点一次确认", gfx_pal_muted());
     } else {
-        gfx_text_cjk_center(130, "再点一次确认重置", gfx_pal_accent());
-        gfx_text_cjk_center(160, "双击取消", gfx_pal_muted());
+        gfx_text_cjk_center(CARD_MID_Y, "重置设备", gfx_pal_fg());
+        gfx_text_cjk_center(CARD_LOW_Y, "再点一次确认", gfx_pal_accent());
     }
 }
 static void clear_dev_click(void)
@@ -454,18 +492,31 @@ const card_t g_cards[CARD_COUNT] = {
 
 /* ---------------- 菜单（覆盖层） ---------------- */
 static int s_menu_open = 0;
+static int s_menu_prev_sel = -1;      /* 上次画的是哪一项（用来做按压反馈） */
+static uint32_t s_menu_sel_at = 0;    /* 切换到当前项的时刻 */
 static const char *menu_labels[CARD_COUNT] = {
     "图库", "时钟", "天气月相", "木鱼",
     "氛围灯", "倒计时", "日历", "重置设备",
 };
 
-void menu_open(void) { s_menu_open = 1; }
+void menu_open(void) { s_menu_open = 1; s_menu_prev_sel = -1; }
 void menu_close(void) { s_menu_open = 0; }
 int menu_is_open(void) { return s_menu_open; }
 
 void menu_render(int sel, int count)
 {
     if (!s_menu_open) return;
+    /* 按压反馈：选中项图标 scale 1 -> 1.25 -> 1，约 200ms */
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    if (sel != s_menu_prev_sel) {
+        s_menu_prev_sel = sel;
+        s_menu_sel_at = now;
+    }
+    int bump = 0;
+    int dt = (int)(now - s_menu_sel_at);
+    if (dt < 200) {
+        bump = (int)(25.0 * sin(3.14159265 * dt / 200.0));
+    }
     /* 底板 */
     gfx_fill_rect(0, 0, GFX_W, GFX_H, gfx_color(0x0A, 0x0C, 0x11));
     /* 光标三角在当前项上方（尖朝下指着它） */
@@ -484,7 +535,10 @@ void menu_render(int sel, int count)
         if (id < 0) id += count;
         if (id >= count) id -= count;
         if (id < 0 || id >= CARD_COUNT) continue;
-        gfx_draw_res(icons[id], xs[k], 74, (strcmp(icons[id], "ui_check") == 0) ? 2 : 1);  /* ui_check 是 24x24，2 倍放大到 48x48 */
+        /* 图标 48x48 居中在 (xs+24, 98)；ui_check 是 24x24，用 200% 放到 48x48 */
+        int base = (strcmp(icons[id], "ui_check") == 0) ? 200 : 100;
+        if (k == 1 && bump) base = base * (100 + bump) / 100;
+        gfx_draw_res_scaled(icons[id], xs[k] + 24, 98, base);
         int w = gfx_text_cjk_width(menu_labels[id]);
         gfx_text_cjk(xs[k] + 24 - w / 2, 130, menu_labels[id], gfx_pal_fg());
     }
