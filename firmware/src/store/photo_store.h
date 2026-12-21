@@ -42,7 +42,9 @@ int  photo_names_csv(char *out, int cap);
 FILE *photo_open(const char *name);
 
 /* 读回某张图的一段（App 的图库缩略图要用 —— 设备必须能把图片发回去）
- * 返回 0 成功，*out_len = 实际读到的字节数（到文件尾会小于 max） */
-int  photo_read_chunk(const char *name, uint32_t off, uint8_t *buf, int max, int *out_len);
+ * 返回 0 成功，*out_len = 实际读到的字节数（到文件尾会小于 max），
+ * *out_total = 该文件的总字节数（App 靠它判断「传完了」，不靠短包猜） */
+int  photo_read_chunk(const char *name, uint32_t off, uint8_t *buf, int max, int *out_len,
+                      uint32_t *out_total);
 
 #endif /* PHOTO_STORE_H */

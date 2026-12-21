@@ -12,6 +12,7 @@
         <view v-for="(p, i) in deviceNames" :key="p" class="cell">
           <image class="circle thumb" :src="thumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
           <text class="name ell">{{ p }}</text>
+          <text v-if="!thumb(p) && thumbState[p]" class="hint">{{ thumbState[p] }}</text>
         </view>
       </view>
 
@@ -48,7 +49,8 @@ import { setGalleryInterval, delPhoto, photoList, photoReq } from '../../utils/p
 
 const LOCAL_KEY = 'ebadge_local_photos'
 const PAGE_SIZE = 12
-const READ_CHUNK = 480      /* 一次向设备要多少字节（单包上限 490，留协议头） */
+const READ_CHUNK = 480      /* 一次向设备要多少字节（设备会按协商后的 MTU 收窄） */
+const READ_TIMEOUT = 4000   /* 一段多久没回来就重问 */
 
 export default {
   data() {
@@ -58,8 +60,10 @@ export default {
       total: 0,
       local: {},        // name -> 本地缩略路径
       thumbs: {},       // name -> 设备回传的真实图片（data URL）
+      thumbState: {},   // name -> '读取中' | '失败'
       _fetching: {},    // name -> 正在读回中
       _pending: null,   // 当前在读的那一张 { name, off, chunks }
+      _pendingTimer: null,
       _lastPhotos: -1,  // 上次看到的设备图库张数（变了才重拉名单）
     }
   },
@@ -123,6 +127,7 @@ export default {
         const nm = this.deviceNames[i]
         if (!nm || this.thumbs[nm] || this._fetching[nm]) continue
         this._fetching[nm] = true
+        this.thumbState = Object.assign({}, this.thumbState, { [nm]: '读取中' })
         this._pending = { name: nm, off: 0, chunks: [] }
         this.requestChunk()
         return
@@ -131,22 +136,35 @@ export default {
     requestChunk() {
       const pend = this._pending
       if (!pend) return
+      if (this._pendingTimer) clearTimeout(this._pendingTimer)
+      /* 一段时间没回音就重问这一段（别把整张图卡死） */
+      this._pendingTimer = setTimeout(() => {
+        if (this._pending === pend) {
+          console.log('[ebadge][photos] 读回超时，重问 offset=' + pend.off)
+          this.requestChunk()
+        }
+      }, READ_TIMEOUT)
       send(photoReq(pend.name, pend.off, READ_CHUNK)).catch(e => {
         console.log('[ebadge][photos] 读回图片失败：' + ((e && (e.errMsg || e.message)) || e))
+        if (this._pendingTimer) { clearTimeout(this._pendingTimer); this._pendingTimer = null }
         this._fetching[pend.name] = false
         this._pending = null
+        this.thumbState = Object.assign({}, this.thumbState, { [pend.name]: '失败' })
       })
     },
-    /* 设备回传的一段：payload = offset(4B LE) + 图片字节 */
+    /* 设备回传的一段：payload = offset(4B LE) + total(4B LE) + 图片字节 */
     onPhotoData(pkt) {
       const p = pkt.payload
       const pend = this._pending
-      if (!p || p.length < 4 || !pend) return
-      const n = p.length - 4
-      if (n > 0) pend.chunks.push(p.slice(4))
-      pend.off += n
-      if (n < READ_CHUNK) {
-        /* 读完了（短包 = 到文件尾） */
+      if (!p || p.length < 8 || !pend) return
+      if (this._pendingTimer) { clearTimeout(this._pendingTimer); this._pendingTimer = null }
+      const off = p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24)
+      const total = p[4] | (p[5] << 8) | (p[6] << 16) | (p[7] << 24)
+      const n = p.length - 8
+      if (n > 0) pend.chunks.push(p.slice(8))
+      pend.off = off + n
+      if (total > 0 && pend.off >= total) {
+        /* 收齐了（按设备给的总字节数判定，不靠短包猜） */
         this._pending = null
         this._fetching[pend.name] = false
         const total = pend.chunks.reduce((a, c) => a + c.length, 0)
@@ -168,7 +186,14 @@ export default {
         }
         setTimeout(() => this.fetchNextThumb(), 30)
       } else {
-        this.requestChunk()
+        if (n <= 0) {
+          /* 设备说这段读不到（文件没了？）：停，别死循环 */
+          this._pending = null
+          this._fetching[pend.name] = false
+          this.thumbState = Object.assign({}, this.thumbState, { [pend.name]: '失败' })
+        } else {
+          this.requestChunk()
+        }
       }
     },
     localThumb(name) {
@@ -211,6 +236,7 @@ export default {
   font-size: 12px; color: #A29AB0; display: block; margin-top: 6px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.hint { font-size: 11px; color: #C9A96B; display: block; margin-top: 2px; }
 .empty { padding: 10px 0 4px; }
 .add {
   width: 92px; height: 92px; margin: 0 auto 10px;

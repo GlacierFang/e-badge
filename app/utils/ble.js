@@ -284,6 +284,13 @@ function writeOnce(buffer) {
       serviceId: state.writeServiceId,
       characteristicId: state.writeCharId,
       value: buffer,
+      /* 显式用 write（要 ATT 应答），不要用平台默认。
+       * 官方文档原文：「iOS 优先 write，安卓优先 writeNoResponse」——
+       * 不写这个参数时安卓走 writeNoResponse，手机**不等设备应答就当写成功**，
+       * 连发分片时设备收包缓冲一满就丢片 -> 图传 CRC 不过 -> 「传输未通过」。
+       * 走 write 就是真流控：上一片没被设备确认，下一片不���发。
+       * 固件的写特征同时支持 WRITE 和 WRITE_NO_RSP，两种都收。 */
+      writeType: 'write',
       success: resolve,
       fail: reject,
     })

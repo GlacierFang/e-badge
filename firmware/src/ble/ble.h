@@ -19,6 +19,9 @@ int  ble_connected(void);
 
 /* 发一个包给 App（已认证的那条连接 / 最近发 AUTH 的那条） */
 int ble_send(uint8_t type, const uint8_t *payload, int len);
+/* 当前连接的单包上限（ATT MTU - 3 字节 ATT 头 - 7 字节协议头）。
+ * 用它给「设备 -> App」的长分片收窄长度：MTU 没协商成时也绝不发超长包。 */
+int ble_max_payload(void);
 /* 发到指定连接（内部用：未认证拒绝、hello 等） */
 int ble_send_to(uint16_t conn, uint8_t type, const uint8_t *payload, int len);
 

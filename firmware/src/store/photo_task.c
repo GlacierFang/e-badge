@@ -80,19 +80,31 @@ static void handle_chunk(const msg_t *m)
 static void handle_read(const msg_t *m)
 {
     static uint8_t buf[READ_MAX];
-    uint8_t out[4 + READ_MAX];
+    uint8_t out[8 + READ_MAX];
     int n = 0;
+    uint32_t total = 0;
     memset(out, 0, sizeof(out));
-    if (photo_read_chunk(m->name, m->off, buf, READ_MAX, &n) != 0 || n <= 0) {
+    /* 按**协商后的 MTU** 收窄长度：MTU 没谈成时也绝不发超长包（发了会被丢）。
+     * 同时回上文件总长，App 靠它判断「传完了」，不再靠「短包=结尾」猜。 */
+    int max = ble_max_payload();
+    if (max > READ_MAX) max = READ_MAX;
+    if (m->len > 0 && m->len < max) max = m->len;
+    if (photo_read_chunk(m->name, m->off, buf, max, &n, &total) != 0 || n <= 0) {
         n = 0;
+        total = 0;
     }
     uint32_t off = m->off;
+    /* payload: offset(4B LE) + total(4B LE) + 图片字节 */
     out[0] = (uint8_t)(off & 0xFF);
     out[1] = (uint8_t)((off >> 8) & 0xFF);
     out[2] = (uint8_t)((off >> 16) & 0xFF);
     out[3] = (uint8_t)((off >> 24) & 0xFF);
-    if (n > 0) memcpy(out + 4, buf, (size_t)n);
-    ble_send(PKG_PHOTO_DATA, out, 4 + n);
+    out[4] = (uint8_t)(total & 0xFF);
+    out[5] = (uint8_t)((total >> 8) & 0xFF);
+    out[6] = (uint8_t)((total >> 16) & 0xFF);
+    out[7] = (uint8_t)((total >> 24) & 0xFF);
+    if (n > 0) memcpy(out + 8, buf, (size_t)n);
+    ble_send(PKG_PHOTO_DATA, out, 8 + n);
 }
 
 static void task(void *arg)

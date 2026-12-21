@@ -120,6 +120,18 @@ int ble_send(uint8_t type, const uint8_t *payload, int len)
     return ble_send_to(s_app_conn, type, payload, len);
 }
 
+/* 当前连接能发多大的单包（ATT MTU - ATT 头 3 - 协议头 7）。
+ * 没协商 MTU 时 MTU 是 23 -> 单包只剩 13 字节。 */
+int ble_max_payload(void)
+{
+    if (s_app_conn == BLE_HS_CONN_HANDLE_NONE) return 13;
+    uint16_t mtu = ble_att_mtu(s_app_conn);
+    int n = (int)mtu - 3 - PROTO_HDR_LEN;
+    if (n > BLE_MAX_PAYLOAD) n = BLE_MAX_PAYLOAD;
+    if (n < 13) n = 13;
+    return n;
+}
+
 /* ---------------- GATT 访问回调 ---------------- */
 static int gatt_write_cb(uint16_t conn_handle, uint16_t attr_handle,
                          struct ble_gatt_access_ctxt *ctxt, void *arg)
