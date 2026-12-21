@@ -5,7 +5,7 @@
  *   Write    0000fe61-...   （WRITE）
  *   Notify   0000fe62-...   （NOTIFY）
  */
-import { decode } from './protocol.js'
+import { decode, encode, PKG } from './protocol.js'
 import { requestPermissions, blePermissions } from './android-perm.js'
 
 /* 设备回包的 UUID 大小写不定，统一按大写比较 */
@@ -186,6 +186,19 @@ async function afterConnect(deviceId, resolve, reject) {
           })
         }), 5000, '订阅通知');
         state.notifyOk = true;
+        /* 订阅成功后立刻写一次（预热写通道）。
+         * 官方文档原文：「在调用 notifyBLECharacteristicValueChange 成功后立即调用
+         * writeBLECharacteristicValue 接口，**在部分机型上会发生 10008 系统错误**」。
+         * 我们的传图分片用 sendOnce（不能重试，写两遍 CRC 就废了），
+         * 所以这第一次「订阅后的第一写」必须由一个可重试的包来扛：
+         * 这里发一个 PING（幂等、能重试），把机型的问题挡在这里，
+         * 别让它砸在传图的第一片上。 */
+        try {
+          await writeOnce(encode(PKG.PING, new Uint8Array(0)))
+          console.log('[ebadge] 写通道预热完成')
+        } catch (e) {
+          console.warn('[ebadge] 写通道预热失败：' + ((e && (e.errMsg || e.message)) || e))
+        }
       } catch (e) {
         console.warn('[ebadge] 订阅通知失败：' + ((e && (e.errMsg || e.message)) || e));
       }

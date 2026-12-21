@@ -12,7 +12,7 @@
         <view v-for="(p, i) in deviceNames" :key="p" class="cell">
           <image class="circle thumb" :src="thumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
           <text class="name ell">{{ p }}</text>
-          <text v-if="!thumb(p) && thumbState[p]" class="hint">{{ thumbState[p] }}</text>
+          <text v-if="thumbState[p]" class="hint">{{ thumbState[p] }}</text>
         </view>
       </view>
 
@@ -190,6 +190,10 @@ export default {
             this.thumbs = Object.assign({}, this.thumbs, {
               [pend.name]: 'data:image/jpeg;base64,' + b64,
             })
+            /* 读回来了：清掉状态标记（缩略图已经是设备上那张裁剪后的图） */
+            const st = Object.assign({}, this.thumbState)
+            delete st[pend.name]
+            this.thumbState = st
           }
         }
         setTimeout(() => this.fetchNextThumb(), 30)
