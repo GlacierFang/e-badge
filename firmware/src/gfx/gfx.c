@@ -250,6 +250,13 @@ void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t co
 
 /* 大字浮雕：暗色在 (+1,+1) 画一遍，正色再画一遍 —— 看起来有厚度，
  * 成本就是多画一次字（无额外资源）。 */
+void gfx_text_ascii_emboss(int x, int y, const char *s, const font_t *font,
+                            uint16_t fg, uint16_t shadow)
+{
+    gfx_text_ascii(x + 1, y + 1, s, font, shadow);
+    gfx_text_ascii(x, y, s, font, fg);
+}
+
 void gfx_text_ascii_center_emboss(int y, const char *s, const font_t *font,
                                   uint16_t fg, uint16_t shadow)
 {

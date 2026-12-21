@@ -234,7 +234,17 @@ static void weather_render(void)
 
     char buf[8];
     snprintf(buf, sizeof(buf), "%d", g_state.temp_c);
-    card_big(CARD_BIG_Y, buf);
+    /* 大字温度 + 小号单位（字库里没有 °C，度号用手绘小空心圆） */
+    {
+        int nw = (int)strlen(buf) * 17 - 1;   /* 16x32 每字宽 17 */
+        int uw = 16;                          /* 度号环 5 + 间距 3 + C 8 */
+        int x0 = (GFX_W - (nw + 6 + uw)) / 2;
+        gfx_text_ascii_emboss(x0, CARD_BIG_Y, buf, &font_16x32,
+                              gfx_pal_fg(), gfx_pal_shadow());
+        int dx = x0 + nw + 6;
+        gfx_ring(dx + 2, CARD_BIG_Y + 8, 2, 1, gfx_pal_fg());
+        gfx_text_ascii(dx + 7, CARD_BIG_Y + 16, "C", &font_8x16, gfx_pal_fg());
+    }
     gfx_text_cjk_center(CARD_MID_Y, weather_text(g_state.weather_code), gfx_pal_muted());
 
     /* 末行：月相（小月盘 + 文字，字库里没有实心圆符号） */

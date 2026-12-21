@@ -72,6 +72,8 @@ void gfx_draw_rect_outline(int x, int y, int w, int h, uint16_t color);
 void gfx_text_ascii(int x, int y, const char *s, const font_t *font, uint16_t color);
 void gfx_text_ascii_center(int y, const char *s, const font_t *font, uint16_t color);
 /* 大字浮雕：先在 (+1,+1) 画一遍暗色，再画正色 —— 零额外 flash 成本 */
+void gfx_text_ascii_emboss(int x, int y, const char *s, const font_t *font,
+                            uint16_t fg, uint16_t shadow);
 void gfx_text_ascii_center_emboss(int y, const char *s, const font_t *font,
                                   uint16_t fg, uint16_t shadow);
 void gfx_text_cjk(int x, int y, const char *s, uint16_t color);

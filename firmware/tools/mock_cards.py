@@ -204,6 +204,11 @@ class Canvas:
         self.text_ascii(x + 1, y + 1, s, font, shadow)
         self.text_ascii(x, y, s, font, fg)
 
+    def text_emboss(self, x, y, s, font, fg, shadow):
+        """左对齐版浮雕"""
+        self.text_ascii(x + 1, y + 1, s, font, shadow)
+        self.text_ascii(x, y, s, font, fg)
+
     def image_scaled(self, path, cx, cy, pct):
         """按百分比缩放贴图（居中）—— 对应固件 gfx_draw_res_scaled"""
         w, h, px = convert(path, os.path.basename(path), "mock", invert=True)
@@ -331,7 +336,14 @@ def card_weather(c):
     card_ring(c)
     c.image_scaled("assets/icons/weather/partly.png", 120, 54, 150)
     card_progress(c, 85 * 360 // 100)
-    card_big(c, 96, "28")
+    # 大字温度 + 小号单位（字库里没有 °C，度号手绘小空心圆）
+    s = "28"
+    nw = len(s) * 17 - 1
+    x0 = (W - (nw + 6 + 16)) // 2
+    c.text_emboss(x0, 96, s, "3216", FG, SHADOW)
+    dx = x0 + nw + 6
+    c.ring(dx + 2, 96 + 8, 2, 1, FG)
+    c.text_ascii(dx + 7, 96 + 16, "C", "1608", FG)
     c.text_cjk_center(146, "多云", MUTED)
     s = "月相 85%"
     w = cjk_width(s)
