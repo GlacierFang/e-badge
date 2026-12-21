@@ -19,6 +19,7 @@
 #include "ui/boot_anim.h"
 #include "store/photo_store.h"
 #include "store/photo_task.h"
+#include "app/fw_version.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -78,7 +79,7 @@ void app_main(void)
     setenv("TZ", "CST-8", 1);
     tzset();
 
-    ESP_LOGI(TAG, "电子吧唧 E-Badge 启动");
+    ESP_LOGI(TAG, "电子吧唧 E-Badge 启动, 固件版本 %s", FW_VERSION);
     gfx_init();
     lcd_init();
     cards_init();

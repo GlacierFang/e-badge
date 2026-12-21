@@ -163,6 +163,10 @@ void ble_on_packet(const proto_pkt_t *pkt)
             if (want <= 0) want = 480;
             if (photo_task_push_read(name, (uint32_t)off, (uint32_t)want) != 0) {
                 ESP_LOGW(TAG, "图片读取请求入队失败");
+                /* 也要回一句（空包 = 结束），否则 App 会一直等 */
+                uint8_t empty[8];
+                memset(empty, 0, sizeof(empty));
+                ble_send(PKG_PHOTO_DATA, empty, 8);
             }
             break;
         }

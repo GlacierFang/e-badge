@@ -40,12 +40,18 @@
       <slider :value="interval" :min="5" :max="300" class="sl" @change="onInterval" />
       <text class="t-tiny">设备在图库卡上每隔这段时间自动换下一张。</text>
     </view>
+
+    <!-- 版本对照：一眼看出设备上跑的固件、App 里跑的代码是哪个版本 -->
+    <view class="card">
+      <text class="t-tiny">设备固件 {{ fw || '未知' }} · App {{ APP_BUILD }}</text>
+    </view>
   </view>
 </template>
 
 <script>
 import { send, state, onPacket, offPacket } from '../../utils/ble.js'
 import { setGalleryInterval, delPhoto, photoList, photoReq } from '../../utils/protocol.js'
+import { APP_BUILD } from '../../utils/build.js'
 
 const LOCAL_KEY = 'ebadge_local_photos'
 const PAGE_SIZE = 12
@@ -56,6 +62,7 @@ export default {
   data() {
     return {
       interval: 15,
+      fw: '',              // 设备固件版本（来自设备状态包）
       deviceNames: [],
       total: 0,
       local: {},        // name -> 本地缩略路径
@@ -71,6 +78,7 @@ export default {
     this._onPkt = pkt => {
       if (!pkt) return
       if (pkt.type === 0x09) {
+        if (pkt.json && pkt.json.fw) this.fw = pkt.json.fw
         /* 设备状态包（0x09）每 5 秒来一次（心跳）。只在**图库张数变了**时才重拉名单 ——
          * 否则固件每 5 秒就会收到一个 0x20，白白刷屏。 */
         const n = pkt.json && pkt.json.photos

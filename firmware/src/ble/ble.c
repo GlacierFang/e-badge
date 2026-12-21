@@ -1,6 +1,7 @@
 #include "ble.h"
 #include "cards/cards.h"
 #include "store/photo_store.h"
+#include "app/fw_version.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -201,7 +202,7 @@ static const struct ble_gatt_svc_def GATT_SVCS[] = {
 static void send_hello(void)
 {
     char json[192];
-    snprintf(json, sizeof(json), "{\"fw\":\"0.1.0\",\"proto\":1,\"card\":%d,\"name\":\"E-Badge\",\"supportedMask\":%d,\"enabledMask\":%d}", 0, 0x7FF, 0x7FF);
+    snprintf(json, sizeof(json), "{\"fw\":\"%s\",\"proto\":1,\"card\":%d,\"name\":\"E-Badge\",\"supportedMask\":%d,\"enabledMask\":%d}", FW_VERSION, 0, 0x7FF, 0x7FF);
     ble_send(PKG_HELLO, (const uint8_t *)json, (int)strlen(json));
 }
 
@@ -220,10 +221,10 @@ void ble_send_state(void)
 {
     char json[260];
     snprintf(json, sizeof(json),
-        "{\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,"
+        "{\"fw\":\"%s\",\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,"
         "\"lamp\":%d,\"lampColor\":%d,\"lampBrightness\":%d,"
         "\"photos\":%d,\"interval\":%d,\"weatherValid\":%d}",
-        s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
+        FW_VERSION, s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
         g_state.lamp_effect, g_state.lamp_color, g_state.lamp_brightness,
         photo_count(), g_state.gallery_interval, g_state.weather_valid);
     ble_send(PKG_STATE, (const uint8_t *)json, (int)strlen(json));

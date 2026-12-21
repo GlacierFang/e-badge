@@ -19,8 +19,9 @@
 
 #define CHUNK_MAX 512     /* 一片最大字节（BLE 单包上限 490，留点余量） */
 #define READ_MAX  480     /* 一次回传的最大字节 */
-#define Q_LEN     16      /* 队列深度：FAT 第一次写要分配簇链（几百毫秒），
+#define Q_LEN     32      /* 队列深度：FAT 第一次写要分配簇链（几百毫秒），
                              * 这期间 App 可能已经推来十几片，队列要够深 */
+#define Q_WAIT_MS 800     /* 队列满时最多等这么久（背压，而不是丢片） */
 
 typedef struct {
     uint8_t type;
@@ -158,7 +159,9 @@ int photo_task_push_chunk(const uint8_t *data, int len)
     m.type = MSG_CHUNK;
     m.len = len;
     memcpy(m.data, data, (size_t)len);
-    return xQueueSend(s_q, &m, 0) == pdTRUE ? 0 : -1;
+    /* 队列满就**等**一下（背压），别把这一片丢了 ——
+     * 丢一片 = 整张图 CRC 不过 = 白传一次。 */
+    return xQueueSend(s_q, &m, pdMS_TO_TICKS(Q_WAIT_MS)) == pdTRUE ? 0 : -1;
 }
 
 int photo_task_push_read(const char *name, uint32_t off, uint32_t len)
