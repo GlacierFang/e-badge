@@ -164,7 +164,11 @@ class Canvas:
         self.text_ascii((self.w - w) / 2, y, s, font, rgb, a)
 
     def text_cjk_center(self, y, s, rgb, a=255):
-        w = len(s) * 17 - 1
+        # 混合文本按固件同规则算宽度：ASCII 9px / 中文 17px（少算最后 1px 间距）
+        w = 0
+        for ch in s:
+            w += 9 if ord(ch) < 0x80 else 17
+        w = max(0, w - 1)
         self.text_cjk((self.w - w) / 2, y, s, rgb, a)
 
     def image(self, path, x, y, scale=1):
