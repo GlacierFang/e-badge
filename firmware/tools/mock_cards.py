@@ -407,37 +407,37 @@ def card_menu(c):
             c.blend(i, j, (0, 0, 0), 90)
 
     # 光标三角（尖朝下指着当前项）
-    c.image("assets/icons/ui/ui_cursor.png", 108, 34, 1)
+    c.image("assets/icons/ui/ui_cursor.png", 108, 42, 1)
 
     sel = 1  # 当前选中：时钟
     items = [("card_gallery", "图库"), ("card_clock", "时钟"), ("card_weather", "天气")]
-    xs = [20, 96, 172]
+    xs = [34, 96, 158]
     # 先画徽章底衬
     for k, (icon, label) in enumerate(items):
         cx = xs[k] + 24
         if k == 1:
-            c.fill_circle(cx, 94, 33, ACCENT, 26)
-            c.ring(cx, 94, 33, 1, ACCENT)
+            c.fill_circle(cx, 104, 31, ACCENT, 26)
+            c.ring(cx, 104, 31, 1, ACCENT)
         else:
-            c.ring(cx, 94, 30, 1, LINE)
+            c.ring(cx, 104, 29, 1, LINE)
     # 再画图标与文字
     for k, (icon, label) in enumerate(items):
         cx = xs[k] + 24
-        c.image_scaled("assets/icons/card/%s.png" % icon, cx, 94, 125 if k == 1 else 100)
+        c.image_scaled("assets/icons/card/%s.png" % icon, cx, 104, 125 if k == 1 else 100)
         w = cjk_width(label)
-        c.text_cjk(cx - w / 2, 138, label, FG if k == 1 else MUTED)
+        c.text_cjk(cx - w / 2, 150, label, FG if k == 1 else MUTED)
 
     # 左右提示箭头（内收）
-    c.image("assets/icons/ui/ui_arrow_left.png", 12, 82, 1)
-    c.image("assets/icons/ui/ui_arrow_right.png", W - 36, 82, 1)
+    c.image("assets/icons/ui/ui_arrow_left.png", 2, 108, 1)
+    c.image("assets/icons/ui/ui_arrow_right.png", W - 28, 108, 1)
 
     # 底部进度点：当前项 accent 实心
     for i in range(8):
         cx = 120 + (i - 7 // 2) * 14
         if i == sel:
-            c.fill_rect(cx - 2, 180, 5, 5, ACCENT)
+            c.fill_rect(cx - 2, 196, 5, 5, ACCENT)
         else:
-            c.fill_rect(cx - 1, 181, 3, 3, LINE)
+            c.fill_rect(cx - 1, 197, 3, 3, LINE)
 
 
 CARDS = [
