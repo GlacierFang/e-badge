@@ -149,6 +149,24 @@ void gfx_fill_circle(int cx, int cy, int r, uint16_t color)
     }
 }
 
+void gfx_fill_rect_blend(int x, int y, int w, int h, uint16_t color, uint8_t alpha)
+{
+    for (int j = y; j < y + h; j++) {
+        for (int i = x; i < x + w; i++) {
+            gfx_blend(i, j, color, alpha);
+        }
+    }
+}
+
+void gfx_fill_circle_blend(int cx, int cy, int r, uint16_t color, uint8_t alpha)
+{
+    for (int y = -r; y <= r; y++) {
+        for (int x = -r; x <= r; x++) {
+            if (x * x + y * y <= r * r) gfx_blend(cx + x, cy + y, color, alpha);
+        }
+    }
+}
+
 void gfx_ring(int cx, int cy, int r, int thick, uint16_t color)
 {
     if (r <= 0) return;

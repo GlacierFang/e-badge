@@ -492,63 +492,119 @@ const card_t g_cards[CARD_COUNT] = {
 
 /* ---------------- 菜单（覆盖层） ---------------- */
 static int s_menu_open = 0;
-static int s_menu_prev_sel = -1;      /* 上次画的是哪一项（用来做按压反馈） */
+static int s_menu_prev_sel = -1;      /* 上一次画的是哪一项 */
+static int s_menu_anim_from = 0;      /* 滑动动画起始的那一项 */
+static int s_menu_slide_from = 0;     /* 滑动起始时的横向偏移（px） */
 static uint32_t s_menu_sel_at = 0;    /* 切换到当前项的时刻 */
+#define MENU_SLIDE_MS 180
+#define MENU_SLIDE_PX 80
+#define MENU_ICON_Y  94                /* 三个图标共同的中心 y */
+#define MENU_BADGE_R 33                /* 选中项的徽章圆半径 */
 static const char *menu_labels[CARD_COUNT] = {
-    "图库", "时钟", "天气月相", "木鱼",
-    "氛围灯", "倒计时", "日历", "重置设备",
+    /* 菜单名一律 2 个字：圆屏两侧的标签放不下 4 个字（会出圈） */
+    "图库", "时钟", "天气", "木鱼",
+    "氛围", "计时", "日历", "重置",
 };
 
-void menu_open(void) { s_menu_open = 1; s_menu_prev_sel = -1; }
+void menu_open(void) { s_menu_open = 1; s_menu_prev_sel = -1; s_menu_slide_from = 0; }
 void menu_close(void) { s_menu_open = 0; }
 int menu_is_open(void) { return s_menu_open; }
 
 void menu_render(int sel, int count)
 {
     if (!s_menu_open) return;
-    /* 按压反馈：选中项图标 scale 1 -> 1.25 -> 1，约 200ms */
     uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
     if (sel != s_menu_prev_sel) {
+        int d = sel - s_menu_prev_sel;
+        if (s_menu_prev_sel >= 0) {
+            /* 环形选择：取最短方向（0 -> 7 要当成 -1，不是 +7） */
+            if (d > count / 2) d -= count;
+            if (d < -count / 2) d += count;
+            s_menu_slide_from = -d * MENU_SLIDE_PX;
+        } else {
+            s_menu_slide_from = 0;
+        }
+        s_menu_anim_from = (s_menu_prev_sel >= 0) ? s_menu_prev_sel : sel;
         s_menu_prev_sel = sel;
         s_menu_sel_at = now;
     }
-    int bump = 0;
     int dt = (int)(now - s_menu_sel_at);
+    int sliding = (dt < MENU_SLIDE_MS);
+
+    /* 横向滑动：整排图标跟着走，到位后落定（缓出） */
+    int slide = 0;
+    if (sliding) {
+        float t = (float)dt / MENU_SLIDE_MS;
+        float ease = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+        slide = (int)(s_menu_slide_from * (1.0f - ease));
+    }
+
+    /* 按压反馈：选中项图标 scale 1 -> 1.25 -> 1，约 200ms */
+    int bump = 0;
     if (dt < 200) {
         bump = (int)(25.0 * sin(3.14159265 * dt / 200.0));
     }
-    /* 底板 */
-    gfx_fill_rect(0, 0, GFX_W, GFX_H, gfx_color(0x0A, 0x0C, 0x11));
-    /* 光标三角在当前项上方（尖朝下指着它） */
-    /* 当前项图标在 x=96..144（中心 120），光标三角 24px 宽 -> 中心对齐 */
-    gfx_draw_res("ui_cursor", 120 - 12, 44, 1);
 
-    /* 三个可见项：上一项 / 当前项 / 下一项 */
-    int idx[3] = { sel - 1, sel, sel + 1 };
-    int xs[3] = { 16, 96, 176 };
+    /* 底板：卡片同款渐变，再压暗一档（菜单是覆盖层，要比卡片沉） */
+    gfx_clear(COL_BG);
+    gfx_fill_rect_blend(0, 0, GFX_W, GFX_H, gfx_color(0x00, 0x00, 0x00), 90);
+
+    /* 光标三角（保留，贴近徽章，尖朝下指着当前项） */
+    gfx_draw_res("ui_cursor", 120 - 12, 34, 1);
+
+    /* 滑动中画旧的那一组，动画结束后再换成新的一组 */
+    int draw_sel = sliding ? s_menu_anim_from : sel;
+    int idx[3] = { draw_sel - 1, draw_sel, draw_sel + 1 };
+    int xs[3] = { 20, 96, 172 };
     const char *icons[CARD_COUNT] = {
         "card_gallery", "card_clock", "card_weather", "card_woodfish",
         "card_lamp", "card_timer", "card_calendar", "ui_check",
     };
+
+    /* 先画徽章底衬（选中项 accent 描边 + 淡填充，两侧项极淡描边） */
     for (int k = 0; k < 3; k++) {
         int id = idx[k];
         if (id < 0) id += count;
         if (id >= count) id -= count;
         if (id < 0 || id >= CARD_COUNT) continue;
+        int cx = xs[k] + 24 + slide;
+        if (id == sel) {
+            gfx_fill_circle_blend(cx, MENU_ICON_Y, MENU_BADGE_R, gfx_pal_accent(), 26);
+            gfx_ring(cx, MENU_ICON_Y, MENU_BADGE_R, 1, gfx_pal_accent());
+        } else {
+            gfx_ring(cx, MENU_ICON_Y, MENU_BADGE_R - 3, 1, gfx_pal_line());
+        }
+    }
+
+    /* 再画图标与文字 */
+    for (int k = 0; k < 3; k++) {
+        int id = idx[k];
+        if (id < 0) id += count;
+        if (id >= count) id -= count;
+        if (id < 0 || id >= CARD_COUNT) continue;
+        int cx = xs[k] + 24 + slide;
         /* 图标 48x48 居中在 (xs+24, 98)；ui_check 是 24x24，用 200% 放到 48x48 */
         int base = (strcmp(icons[id], "ui_check") == 0) ? 200 : 100;
-        if (k == 1 && bump) base = base * (100 + bump) / 100;
-        gfx_draw_res_scaled(icons[id], xs[k] + 24, 98, base);
+        if (id == sel && bump) base = base * (100 + bump) / 100;
+        gfx_draw_res_scaled(icons[id], cx, MENU_ICON_Y, base);
         int w = gfx_text_cjk_width(menu_labels[id]);
-        gfx_text_cjk(xs[k] + 24 - w / 2, 130, menu_labels[id], gfx_pal_fg());
+        gfx_text_cjk(cx - w / 2, 138, menu_labels[id],
+                     (id == sel) ? gfx_pal_fg() : gfx_pal_muted());
     }
-    /* 左右提示箭头 */
-    gfx_draw_res("ui_arrow_left", 0, 92, 1);
-    gfx_draw_res("ui_arrow_right", 216, 92, 1);
-    /* 序号 */
-    char pos[40];
-    snprintf(pos, sizeof(pos), "%d/%d", sel + 1, count);
-    gfx_text_ascii_center(198, pos, &font_6x12, gfx_pal_muted());
+
+    /* 左右提示箭头（内收，别贴着圆屏边角被切掉） */
+    gfx_draw_res("ui_arrow_left", 12, 82, 1);
+    gfx_draw_res("ui_arrow_right", GFX_W - 36, 82, 1);
+
+    /* 底部进度点：当前项 accent 实心 */
+    for (int i = 0; i < count; i++) {
+        int cx = 120 + (i - (count - 1) / 2) * 14;
+        if (i == sel) {
+            gfx_fill_rect(cx - 2, 180, 5, 5, gfx_pal_accent());
+        } else {
+            gfx_fill_rect(cx - 1, 181, 3, 3, gfx_pal_line());
+        }
+    }
 }
 
 
