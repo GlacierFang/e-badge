@@ -26,6 +26,7 @@ input_event_t input_poll(void)
         case KEY_EV_CLICK:  return EV_CLICK;
         case KEY_EV_DOUBLE: return EV_DOUBLE;
         case KEY_EV_LONG:   return EV_LONG;
+        case KEY_EV_LATE_DOUBLE: return EV_LATE_DOUBLE;
         default:            return EV_NONE;
     }
 }

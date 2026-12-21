@@ -5,6 +5,7 @@
 #include "ble/proto.h"
 #include "cards/cards.h"
 #include "store/photo_store.h"
+#include "store/photo_task.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -128,35 +129,41 @@ void ble_on_packet(const proto_pkt_t *pkt)
             }
             json_int(json, "size", &size);
             json_int(json, "crc32", &crc);
-            if (size <= 0 || photo_begin(name, (uint32_t)size, (uint32_t)crc) != 0) {
-                ESP_LOGW(TAG, "开始收图失败");
+            /* 只入队，FAT 的活儿交给存储任务 —— BLE 回调里做 FAT 写会堵住 ATT 应答 */
+            if (size <= 0 || photo_task_push_meta(name, (uint32_t)size, (uint32_t)crc) != 0) {
+                ESP_LOGW(TAG, "收图元数据入队失败");
             }
             break;
         }
         case PKG_IMG_CHUNK: {
-            /* 回进度：prog[0]=状态(0 收集中/1 完成/2 失败)，prog[1..3]=已收字节数 LE(24 位) */
-            uint8_t prog[4] = { 0, 0, 0, 0 };
-            if (photo_write(pkt->payload, (int)pkt->len) != 0) {
-                ESP_LOGW(TAG, "写图片块失败");
-                photo_abort();
-                prog[0] = 2;
-            } else if (photo_upload_done()) {
-                int rc = photo_commit();
-                if (rc == 0) {
-                    prog[0] = 1;
-                    cards_invalidate();   /* 重新解码显示（新照片 / 新二维码） */
-                    ESP_LOGI(TAG, "图片已保存，共 %d 张", photo_count());
-                    ble_send_state();
-                } else {
-                    prog[0] = 2;
-                    ESP_LOGW(TAG, "图片校验/保存失败 rc=%d", rc);
-                }
+            /* 只入队：写盘、校验、改名、回执都在存储任务里做 */
+            if (photo_task_push_chunk(pkt->payload, (int)pkt->len) != 0) {
+                ESP_LOGW(TAG, "图片块入队失败（队列满？）");
+                uint8_t prog[4] = { 2, 0, 0, 0 };
+                ble_send(PKG_IMG_PROGRESS, prog, 4);
             }
-            uint32_t w = photo_written();
-            prog[1] = (uint8_t)(w & 0xFF);
-            prog[2] = (uint8_t)((w >> 8) & 0xFF);
-            prog[3] = (uint8_t)((w >> 16) & 0xFF);
-            ble_send(PKG_IMG_PROGRESS, prog, 4);
+            break;
+        }
+        case PKG_PHOTO_REQ: {
+            /* App 请求读回图片的一段：{"name":"x.jpg","off":0,"len":480} */
+            if (len >= (int)sizeof(json)) {
+                ESP_LOGW(TAG, "图片请求过长，丢弃");
+                break;
+            }
+            memcpy(json, pkt->payload, (size_t)len);
+            json[len] = 0;
+            char name[32] = {0};
+            int off = 0, want = 0;
+            if (json_str(json, "name", name, sizeof(name)) < 0) {
+                ESP_LOGW(TAG, "图片请求缺 name");
+                break;
+            }
+            json_int(json, "off", &off);
+            json_int(json, "len", &want);
+            if (want <= 0) want = 480;
+            if (photo_task_push_read(name, (uint32_t)off, (uint32_t)want) != 0) {
+                ESP_LOGW(TAG, "图片读取请求入队失败");
+            }
             break;
         }
         case PKG_DEL_PHOTO: {

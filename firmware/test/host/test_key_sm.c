@@ -51,6 +51,24 @@ static void expect(const char *name, const press_t *p, int n,
     }
 }
 
+/* 检查两个事件的序列（比如「单击 + 迟到双击」） */
+static void expect2(const char *name, const press_t *p, int n,
+                    key_event_t want_a, key_event_t want_b, int step_ms)
+{
+    key_event_t evs[4];
+    int c = simulate(p, n, evs, 4, step_ms);
+    int ok = (c == 2 && evs[0] == want_a && evs[1] == want_b);
+    if (!ok) {
+        printf("FAIL %-30s count=%d [%d,%d] (want 2 / %d,%d)",
+               name, c, c > 0 ? evs[0] : 0, c > 1 ? evs[1] : 0, want_a, want_b);
+        puts("");
+        fails++;
+    } else {
+        printf("ok   %-30s", name);
+        puts("");
+    }
+}
+
 int main(void)
 {
     press_t single[]    = { {100, 60} };
@@ -79,7 +97,16 @@ int main(void)
         expect("单击后长按 -> 只发 LONG（不先补 CLICK）", click_then_hold, 2, 1, KEY_EV_LONG, 10);
 
         press_t dbl_250[] = { {100, 60}, {430, 60} };     /* 松开->按下 间隔 250ms */
-        expect("双击间隔 250ms -> DOUBLE", dbl_250, 2, 1, KEY_EV_DOUBLE, 10);
+        /* 慢双击：单击已经先发出（按下后 280ms），第二下还在「松开后 280ms」窗口里
+         * -> 报 CLICK + LATE_DOUBLE；菜单层用 LATE_DOUBLE 撤销那一步前进再退一格，
+         *    净效果仍然是回退一格（双击永远不会变成「前进两格」）。 */
+        expect2("慢双击(间隔250ms) -> CLICK+LATE_DOUBLE", dbl_250, 2,
+                 KEY_EV_CLICK, KEY_EV_LATE_DOUBLE, 10);
+
+        /* 按下间隔口径：第一次按得久一点（200ms），第二下紧接着来，
+         * 松开->按下 已经超过 280ms，但「按下->按下」只有 220ms -> 仍然是双击。 */
+        press_t dbl_hold[] = { {100, 200}, {320, 60} };
+        expect("慢按的双击(按下间隔220ms) -> DOUBLE", dbl_hold, 2, 1, KEY_EV_DOUBLE, 10);
 
         press_t dbl_350[] = { {100, 60}, {530, 60} };     /* 间隔 350ms -> 两次单击 */
         expect("间隔 350ms -> 两次 CLICK", dbl_350, 2, 2, KEY_EV_CLICK, 10);
@@ -102,6 +129,23 @@ int main(void)
         }
         if (long_at == 0 || long_at > 760) { printf("FAIL 长按触发时刻=%u (want <=760)\n", long_at); fails++; }
         else printf("ok   长按在按住 600ms 左右触发 (t=%u)\n", long_at);
+    }
+
+    /* ---- 单击延迟：从「第一次按下」起算 280ms（不是松手后 300ms） ---- */
+    {
+        key_sm_t sm; key_sm_init(&sm, 1);
+        uint32_t click_at = 0;
+        for (uint32_t t = 0; t <= 900; t += 10) {
+            int lvl = (t >= 100 && t < 160) ? 0 : 1;   /* 按住 60ms */
+            key_event_t ev = key_sm_feed(&sm, lvl, t);
+            if (ev == KEY_EV_CLICK && !click_at) click_at = t;
+        }
+        /* 第一次按下的边沿约在 t=120 提交 -> 单击应在 t≈400 发出 */
+        if (click_at == 0 || click_at > 420 || click_at < 380) {
+            printf("FAIL 单击发出时刻=%u (want 380..420)\n", click_at); fails++;
+        } else {
+            printf("ok   单击在按下后约 280ms 发出 (t=%u)\n", click_at);
+        }
     }
 
     if (fails) {

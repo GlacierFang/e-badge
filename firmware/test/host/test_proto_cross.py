@@ -76,6 +76,7 @@ PKG = {
     "SET_CARD": 0x13, "SET_CARDS_MASK": 0x14, "SET_IMG_META": 0x16,
     "IMG_CHUNK": 0x17, "PING": 0x19, "SET_LAMP": 0x1B, "SET_IDLE": 0x1C,
     "DEL_PHOTO": 0x1E, "SET_TIMER": 0x1F, "PHOTO_LIST": 0x20,
+    "PHOTO_REQ": 0x21, "PHOTO_DATA": 0x22,
 }
 
 
@@ -101,6 +102,10 @@ def build_cases():
     cases.append(("负载 1 字节", PKG["IMG_CHUNK"], bytes([0]), 11))
     cases.append(("负载 255 字节", PKG["IMG_CHUNK"], bytes(range(255)), 12))
     cases.append(("负载 256 字节", PKG["IMG_CHUNK"], bytes(range(256)), 13))
+    cases.append(("PHOTO_REQ JSON", PKG["PHOTO_REQ"],
+                  b'{"name":"pabc1234.jpg","off":0,"len":480}', 14))
+    cases.append(("PHOTO_DATA 二进制", PKG["PHOTO_DATA"],
+                  bytes([0, 0, 0, 0, 0xFF, 0xD8, 0xFF, 0xE0]), 15))
     return cases
 
 

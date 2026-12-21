@@ -18,6 +18,7 @@
 #include "ui/input.h"
 #include "ui/boot_anim.h"
 #include "store/photo_store.h"
+#include "store/photo_task.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -32,6 +33,8 @@ static const char *TAG = "ebadge";
 
 static int s_card = 0;             /* 当前卡 */
 static int s_menu_sel = 0;          /* 菜单选中项 */
+static int s_menu_click_from = 0;    /* 上一次单击（前进一格）之前的选中项 */
+static uint32_t s_menu_click_at = 0; /* 上一次单击的时刻 */
 static int s_screen_off = 0;        /* 熄屏 */
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
@@ -42,6 +45,7 @@ static void enter_menu(void)
 {
     menu_open();
     s_menu_sel = s_card;
+    s_menu_click_at = 0;
 }
 
 static void exit_menu(int to_card)
@@ -82,6 +86,7 @@ void app_main(void)
     input_init();
     ble_init();
     photo_store_init();
+    photo_task_start();     /* 图片存储任务：FAT 读写都在它那儿做，不堵 BLE */
     /* 没有照片时默认落时钟卡（不落在空图库那张占位页上） */
     if (photo_count() <= 0) { s_card = 1; ble_set_current_card(s_card); }
 
@@ -129,6 +134,10 @@ void app_main(void)
                 cards_invalidate();
                 continue;
             }
+            /* 「迟到双击」（双击按得慢，单击已经先发出去了）：
+             * 菜单里 = 双击（回退一格）；卡片里 = 普通单击（两次慢点 = 两次动作）。 */
+            if (ev == EV_LATE_DOUBLE && !menu_is_open()) ev = EV_CLICK;
+
             /* 按键事件上报给 App */
             uint8_t e = (ev == EV_CLICK) ? 1 : (ev == EV_DOUBLE ? 2 : 3);
             ble_send(PKG_BUTTON, &e, 1);
@@ -146,7 +155,9 @@ void app_main(void)
                     break;
                 case EV_CLICK:
                     if (menu_is_open()) {
+                        s_menu_click_from = s_menu_sel;
                         s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
+                        s_menu_click_at = now;
                     } else if (g_cards[s_card].click) {
                         g_cards[s_card].click();
                     } else {
@@ -160,6 +171,25 @@ void app_main(void)
                         g_cards[s_card].dbl();
                     } else {
                         enter_menu();
+                    }
+                    break;
+                case EV_LATE_DOUBLE:
+                    /* 菜单里：把刚才那次「前进一格」撤销掉，再退一格 ->
+                     * 净效果仍然是回到上一个选项（双击永远只退一格，
+                     * 绝不会出现「双击按得慢 -> 反而前进了两格」）。 */
+                    if (menu_is_open()) {
+                        if (s_menu_click_at && (now - s_menu_click_at) <= 700) {
+                            s_menu_sel = (s_menu_click_from + CARD_COUNT - 1) % CARD_COUNT;
+                        } else {
+                            s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
+                        }
+                        s_menu_click_at = 0;
+                    } else {
+                        if (g_cards[s_card].click) {
+                            g_cards[s_card].click();
+                        } else {
+                            enter_menu();
+                        }
                     }
                     break;
                 default:

@@ -254,3 +254,21 @@ FILE *photo_open(const char *name)
     snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, name);
     return fopen(path, "rb");
 }
+
+/* 读回一段图片（App 的图库缩略图）
+ * 设备以前只能收图、不能发图 —— App 端列表里的缩略图只能靠本机存的那份副本，
+ * 别的手机传的照片就全是空白。现在设备能按名把字节读回去。 */
+int photo_read_chunk(const char *name, uint32_t off, uint8_t *buf, int max, int *out_len)
+{
+    if (!name || !buf || max <= 0) return -1;
+    FILE *fp = photo_open(name);
+    if (!fp) return -1;
+    if (off > 0 && fseek(fp, (long)off, SEEK_SET) != 0) {
+        fclose(fp);
+        return -1;
+    }
+    int n = (int)fread(buf, 1, (size_t)max, fp);
+    fclose(fp);
+    if (out_len) *out_len = n;
+    return 0;
+}

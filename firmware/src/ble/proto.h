@@ -35,6 +35,8 @@
 #define PKG_DEL_PHOTO     0x1E
 #define PKG_SET_TIMER     0x1F
 #define PKG_PHOTO_LIST   0x20
+#define PKG_PHOTO_REQ    0x21   /* App -> 设备：请求读回图片的一段 */
+#define PKG_PHOTO_DATA   0x22   /* 设备 -> App：图片字节（offset 4B + data） */
 
 typedef struct {
     uint8_t  type;

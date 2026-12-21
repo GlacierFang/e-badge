@@ -41,4 +41,8 @@ int  photo_names_csv(char *out, int cap);
 /* 打开某张图（供解码器流式读取） */
 FILE *photo_open(const char *name);
 
+/* 读回某张图的一段（App 的图库缩略图要用 —— 设备必须能把图片发回去）
+ * 返回 0 成功，*out_len = 实际读到的字节数（到文件尾会小于 max） */
+int  photo_read_chunk(const char *name, uint32_t off, uint8_t *buf, int max, int *out_len);
+
 #endif /* PHOTO_STORE_H */

@@ -37,6 +37,7 @@
 | 0x03 | HEARTBEAT | u8 电量 + u16 剩余存储 KB + u8 卡类型 |
 | 0x04 | IMG_PROGRESS | u16 已收字节 + u8 状态 |
 | 0x05 | BUTTON | u8 按键事件码（单击/双击/长按） |
+| 0x22 | PHOTO_DATA | **设备回传图片**（2026-12-22 新增）：u32 offset (LE) + 图片字节（≤480） |
 
 ### 3.2 App → 设备（Write）
 
@@ -52,6 +53,8 @@
 | 0x17 | IMG_CHUNK | 图片数据分片（头片/数据片/尾片，见 §4） |
 | 0x18 | SET_WIFI | JSON：SSID/密码（可选，为将来 OTA 预留） |
 | 0x19 | PING | 空 |
+| 0x20 | PHOTO_LIST | u8 页号（每页 12 个文件名） |
+| 0x21 | PHOTO_REQ | **请求读回图片的一段**（2026-12-22 新增）：JSON {name, off, len} |
 
 ## 4. 图片传输（最容易出问题的环节）
 

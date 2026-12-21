@@ -13,6 +13,8 @@ typedef enum {
     EV_CLICK,
     EV_DOUBLE,
     EV_LONG,
+    /* 单击已经发出之后的「迟到双击」：菜单里 = 回退一格；卡片里 = 普通单击 */
+    EV_LATE_DOUBLE,
 } input_event_t;
 
 void input_init(void);

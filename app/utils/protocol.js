@@ -16,6 +16,7 @@ export const PKG = {
   BUTTON: 0x05,
   STATE: 0x09,
   PHOTO_LIST: 0x20,
+  PHOTO_DATA: 0x22,
 
   SET_TIME: 0x10,
   SET_WEATHER: 0x11,
@@ -27,6 +28,7 @@ export const PKG = {
   SET_LAMP: 0x1B,
   SET_IDLE: 0x1C,
   DEL_PHOTO: 0x1E,
+  PHOTO_REQ: 0x21,
 }
 
 /* CRC16-CCITT */
@@ -180,4 +182,13 @@ export function delPhoto(name) {
 /* 请求图库名单（分页）：payload[0] = 页号，每页 12 个 */
 export function photoList(page) {
   return encode(PKG.PHOTO_LIST, new Uint8Array([page & 0xff]))
+}
+
+/* 请求读回设备上的某张图的一段（App 的图库缩略图要用）
+ * 设备以前只能收图、不能发图 —— 列表里的缩略图只能靠本机存的那份副本，
+ * 别的手机传的照片就全是空白。现在让设备按名把字节发回来。 */
+export function photoReq(name, off, len) {
+  return encode(PKG.PHOTO_REQ, utf8Encode(JSON.stringify({
+    name: String(name), off: off | 0, len: len | 0,
+  })))
 }

@@ -10,7 +10,7 @@
       <!-- 有图：缩略图网格（长按删除） -->
       <view v-if="deviceNames.length" class="grid">
         <view v-for="(p, i) in deviceNames" :key="p" class="cell">
-          <image class="circle thumb" :src="localThumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
+          <image class="circle thumb" :src="thumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
           <text class="name ell">{{ p }}</text>
         </view>
       </view>
@@ -44,10 +44,11 @@
 
 <script>
 import { send, state, onPacket, offPacket } from '../../utils/ble.js'
-import { setGalleryInterval, delPhoto, photoList } from '../../utils/protocol.js'
+import { setGalleryInterval, delPhoto, photoList, photoReq } from '../../utils/protocol.js'
 
 const LOCAL_KEY = 'ebadge_local_photos'
 const PAGE_SIZE = 12
+const READ_CHUNK = 480      /* 一次向设备要多少字节（单包上限 490，留协议头） */
 
 export default {
   data() {
@@ -56,6 +57,9 @@ export default {
       deviceNames: [],
       total: 0,
       local: {},        // name -> 本地缩略路径
+      thumbs: {},       // name -> 设备回传的真实图片（data URL）
+      _fetching: {},    // name -> 正在读回中
+      _pending: null,   // 当前在读的那一张 { name, off, chunks }
       _lastPhotos: -1,  // 上次看到的设备图库张数（变了才重拉名单）
     }
   },
@@ -72,6 +76,8 @@ export default {
         }
       } else if (pkt.type === 0x20) {
         this.onListPacket(pkt)
+      } else if (pkt.type === 0x22) {
+        this.onPhotoData(pkt)
       }
     }
     onPacket(this._onPkt)
@@ -106,10 +112,71 @@ export default {
       this.total = j.total != null ? j.total : this.deviceNames.length
       if (this.deviceNames.length < this.total) {
         this.fetchPage(Math.floor(this.deviceNames.length / PAGE_SIZE))
+      } else {
+        this.fetchNextThumb()
+      }
+    },
+    /* 从设备读回图片（一次一张，读完再下一张 —— 设备端是单队列） */
+    fetchNextThumb() {
+      if (this._pending) return
+      for (let i = 0; i < this.deviceNames.length; i++) {
+        const nm = this.deviceNames[i]
+        if (!nm || this.thumbs[nm] || this._fetching[nm]) continue
+        this._fetching[nm] = true
+        this._pending = { name: nm, off: 0, chunks: [] }
+        this.requestChunk()
+        return
+      }
+    },
+    requestChunk() {
+      const pend = this._pending
+      if (!pend) return
+      send(photoReq(pend.name, pend.off, READ_CHUNK)).catch(e => {
+        console.log('[ebadge][photos] 读回图片失败：' + ((e && (e.errMsg || e.message)) || e))
+        this._fetching[pend.name] = false
+        this._pending = null
+      })
+    },
+    /* 设备回传的一段：payload = offset(4B LE) + 图片字节 */
+    onPhotoData(pkt) {
+      const p = pkt.payload
+      const pend = this._pending
+      if (!p || p.length < 4 || !pend) return
+      const n = p.length - 4
+      if (n > 0) pend.chunks.push(p.slice(4))
+      pend.off += n
+      if (n < READ_CHUNK) {
+        /* 读完了（短包 = 到文件尾） */
+        this._pending = null
+        this._fetching[pend.name] = false
+        const total = pend.chunks.reduce((a, c) => a + c.length, 0)
+        if (total > 0) {
+          const bytes = new Uint8Array(total)
+          let o = 0
+          pend.chunks.forEach(c => { bytes.set(c, o); o += c.length })
+          let b64 = ''
+          try {
+            b64 = uni.arrayBufferToBase64(bytes.buffer)
+          } catch (e) {
+            b64 = ''
+          }
+          if (b64) {
+            this.thumbs = Object.assign({}, this.thumbs, {
+              [pend.name]: 'data:image/jpeg;base64,' + b64,
+            })
+          }
+        }
+        setTimeout(() => this.fetchNextThumb(), 30)
+      } else {
+        this.requestChunk()
       }
     },
     localThumb(name) {
       return this.local[name] || ''
+    },
+    /* 缩略图：优先用设备回传的真实图片，本地副本只作兜底 */
+    thumb(name) {
+      return this.thumbs[name] || this.local[name] || ''
     },
     pick() {
       uni.navigateTo({ url: '/pages/crop/crop' })
