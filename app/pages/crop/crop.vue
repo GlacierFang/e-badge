@@ -187,6 +187,10 @@ export default {
       this._sent = false           /* 本次下发只允许发一次（见 sendBytes） */
       this._exported2 = false
       this._compressTried = false  /* 非 JPEG 时才换 uni.compressImage 重来一次 */
+      this._exportTry = 0         /* canvas 导出重试次数 */
+      this._outPath = ''          /* 真正导出的（裁剪后的）文件路径 */
+      this._retried = false       /* 是否已经自动重传过一次 */
+      this._bytes = null          /* 留一份字节，整张重传时用 */
       /* 兜底：某些 App 端机型上 canvasToTempFilePath 的回调**根本不触发**，
        * 表现就是永远卡在「传输中 0%」。3 秒还没结果就改走 compressImage。 */
       this._exportTimer = setTimeout(() => {
@@ -198,51 +202,60 @@ export default {
        * 用户拖动/缩放时 draw() 可能正在排队，直接导出会拿到半成品或空图。 */
       this.draw(() => {
         if (this._exported) return
-        uni.canvasToTempFilePath({
-          canvasId: 'c',
-          destWidth: 240,
-          destHeight: 240,
-          fileType: 'jpg',
-          quality: 0.85,
-          success: res => {
-            if (this._exported) return
-            this._exported = true
-            clearTimeout(this._exportTimer)
-            console.log('[ebadge][crop] canvasToTempFilePath 成功 ' + res.tempFilePath)
-            this.readAndSend(res.tempFilePath)
-          },
-          fail: e => {
-            if (this._exported) return
-            this._exported = true
-            clearTimeout(this._exportTimer)
-            console.log('[ebadge][crop] canvasToTempFilePath 失败：' + ((e && (e.errMsg || e.message)) || e))
-            this.fallbackExport()
-          },
-        }, this)
+        this.exportCanvas()
       })
     },
-    /* 回退导出：用 uni.compressImage 直接压成 240x240 */
-    fallbackExport() {
-      console.log('[ebadge][crop] 回退到 compressImage')
-      uni.compressImage({
-        src: this.src,
-        quality: 85,
-        compressedWidth: 240,
-        compressedHeight: 240,
-        success: r => this.readAndSend(r.tempFilePath),
-        fail: e2 => {
-          console.log('[ebadge][crop] compressImage 也失败：' + ((e2 && (e2.errMsg || e2.message)) || e2))
-          this.fail('导出图片失败')
+    /* 导出画布 = 用户在预览圈里看到的那张裁剪图。
+     * 导出的文件 = 上传的文件 = 本地缩略图，三者必须是同一张图。 */
+    exportCanvas() {
+      uni.canvasToTempFilePath({
+        canvasId: 'c',
+        destWidth: 240,
+        destHeight: 240,
+        fileType: 'jpg',
+        quality: 0.85,
+        success: res => {
+          if (this._exported) return
+          this._exported = true
+          clearTimeout(this._exportTimer)
+          console.log('[ebadge][crop] canvasToTempFilePath 成功 ' + res.tempFilePath)
+          this.readAndSend(res.tempFilePath)
         },
-      })
+        fail: e => {
+          if (this._exported) return
+          this._exported = true
+          clearTimeout(this._exportTimer)
+          console.log('[ebadge][crop] canvasToTempFilePath 失败：' + ((e && (e.errMsg || e.message)) || e))
+          this.fallbackExport()
+        },
+      }, this)
+    },
+    /* 回退导出：重画一次画布再导。
+     * **不是**拿原图去压 —— 原图是方的，和预览圈里看到的裁剪结果不是一回事。 */
+    fallbackExport() {
+      if (this._exportTry >= 2) {
+        this.fail('裁剪导出失败，请重试')
+        return
+      }
+      this._exportTry++
+      this._exported = false
+      console.log('[ebadge][crop] 重画后再次导出（第 ' + this._exportTry + ' 次）')
+      this.draw(() => this.exportCanvas())
     },
     /* 读本地图片文件 -> 发元数据 -> 分片 */
     readAndSend(path) {
+      /* 记下真正上传的那个文件（裁剪后的），本地缩略图就用它 */
+      this._outPath = path
       /* canvas 导出给的是相对路径（_doc/...），转成绝对路径更稳 */
       /* 总超时：任何一级静默不回调，8 秒后也要有个了断，不能永远停在 0% */
       this._readTimer = setTimeout(() => {
-        console.log('[ebadge][crop] 读图超时（8s），改用 compressImage 直接压')
-        this.exportViaCompress()
+        console.log('[ebadge][crop] 读图超时（8s），改走 native 读裁剪后的图')
+        compressToBytes(toAbsolutePath(this._outPath))
+          .then(bytes => this.sendBytes(bytes))
+          .catch(e2 => {
+            console.log('[ebadge][crop] native 读裁剪图也失败：' + ((e2 && e2.message) || e2))
+            this.fail('读取裁剪后的图片失败')
+          })
       }, 8000)
       readFileBytes(toAbsolutePath(path))
         .then(bytes => {
@@ -257,10 +270,11 @@ export default {
         })
     },
     /* 字节 -> 发元数据 -> 分片 */
-    sendBytes(bytes) {
+    async sendBytes(bytes, isRetry) {
       /* 互斥：主路径和兜底路径可能都拿到字节（比如主路径慢，兜底先到了）。
-       * 只允许发一次 —— 否则设备端 photo_begin 被重置、收到两套分片，图必坏。 */
-      if (this._sent) {
+       * 只允许发一次 —— 否则设备端 photo_begin 被重置、收到两套分片，图必坏。
+       * isRetry=true 是「设备没确认后自动整张重传」，允许重发。 */
+      if (this._sent && !isRetry) {
         console.log('[ebadge][crop] 已经发过了，忽略这次重复下发')
         return
       }
@@ -285,12 +299,22 @@ export default {
           return
         }
         this._compressTried = true
-        this.exportViaCompress()
+        this.exportViaCompress(this._outPath)
         return
       }
       console.log('[ebadge][crop] 准备下发，字节数 ' + bytes.length)
+      this._bytes = bytes
       const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
       const meta = { name, size: bytes.length, crc32: crc32(bytes) }
+      /* 写通道预热：官方文档说部分机型「订阅通知后立刻写」会报 10008。
+       * 这里在正式下发前先发一个 PING（幂等、能重试），
+       * 别让第一片去扛机型问题 —— 这是「要点好几次才传上去」的根因之一。 */
+      try {
+        await sendOnce(encode(PKG.PING, new Uint8Array(0)))
+        console.log('[ebadge][crop] 写通道预热完成')
+      } catch (e) {
+        console.warn('[ebadge][crop] 写通道预热失败（不致命）：' + ((e && (e.errMsg || e.message)) || e))
+      }
       sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
         .then(() => {
           console.log('[ebadge][crop] SET_IMG_META 已发出')
@@ -303,20 +327,20 @@ export default {
     },
     /* 兜底：uni.compressImage 把原图压成 240x240 再下发。
      * 再不行才用 native compressToBytes（它真机上各种 src 都超时，最后才试）。 */
-    exportViaCompress() {
+    exportViaCompress(srcPath) {
       if (this._exported2) return
       this._exported2 = true
-      console.log('[ebadge][crop] 兜底：uni.compressImage 压原图')
+      /* 压的是**裁剪后**那张（画布导出可能不是 JPEG），
+       * 绝不能压原图 —— 那样传上去的是方的，和预览里看到的不一样。 */
+      console.log('[ebadge][crop] 兜底：uni.compressImage 压裁剪后的图')
       uni.compressImage({
-        src: this.src,
+        src: srcPath || this.src,
         quality: 85,
-        compressedWidth: 240,
-        compressedHeight: 240,
         success: r => this.readAndSend2(r.tempFilePath),
         fail: e => {
           console.log('[ebadge][crop] compressImage 也失败：' + ((e && (e.errMsg || e.message)) || e))
-          /* 最后再试 native 压原图 */
-          compressToBytes(this.src)
+          /* 最后再试 native 压裁剪后的图 */
+          compressToBytes(srcPath || this.src)
             .then(bytes => this.sendBytes(bytes))
             .catch(e2 => {
               console.log('[ebadge][crop] native 压原图也失败：' + ((e2 && e2.message) || e2))
@@ -370,7 +394,8 @@ export default {
           this.progress = 100
           this.sending = false
           this.msg = '已保存到设备'
-          this.rememberLocal(name, this.src)
+          /* 缩略图用**裁剪后**的那张（= 设备上的那张），不是原图 */
+          this.rememberLocal(name, this._outPath || this.src)
           state.imgProgress = null
           return
         }
@@ -379,6 +404,17 @@ export default {
           return
         }
         if (Date.now() > deadline) {
+          /* 设备没确认：自动整张重传一次（设备端 photo_begin 会重置缓冲区，
+           * 分片从 0 重发，不会重复追加）—— 用户不该要点好几次。 */
+          if (!this._retried && this._bytes) {
+            this._retried = true
+            this.msg = '设备没确认，正在自动重传一次'
+            console.log('[ebadge][crop] 设备没确认，自动整张重传一次')
+            this._sent = false
+            state.imgProgress = null
+            this.sendBytes(this._bytes, true)
+            return
+          }
           this.fail('设备一直没确认，可能没收到')
           return
         }

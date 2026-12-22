@@ -35,9 +35,16 @@
     <view class="card">
       <view class="row between">
         <text class="t-body">轮播间隔</text>
-        <text class="t-sub">{{ interval }} 秒</text>
+        <view class="row">
+          <input class="num" type="number" v-model="intervalText" @blur="commitInterval" />
+          <text class="t-sub">秒</text>
+        </view>
       </view>
-      <slider :value="interval" :min="5" :max="300" class="sl" @change="onInterval" />
+      <view class="chips">
+        <view v-for="s in presets" :key="s"
+              class="chip2" :class="interval === s ? 'chip2 on' : 'chip2'"
+              @click="setInterval(s)">{{ s }}</view>
+      </view>
       <text class="t-tiny">设备在图库卡上每隔这段时间自动换下一张。</text>
     </view>
 
@@ -62,6 +69,8 @@ export default {
   data() {
     return {
       interval: 15,
+      intervalText: '15',
+      presets: [5, 10, 15, 30, 60, 120, 300],
       fw: '',              // 设备固件版本（来自设备状态包）
       deviceNames: [],
       total: 0,
@@ -218,8 +227,18 @@ export default {
     pick() {
       uni.navigateTo({ url: '/pages/crop/crop' })
     },
-    onInterval(e) {
-      this.interval = e.detail.value
+    /* 轮播间隔：A 方案 = 常用档位按钮 + 数字输入框 */
+    setInterval(s) {
+      this.interval = s
+      this.intervalText = String(s)
+      send(setGalleryInterval(this.interval)).catch(() => {})
+    },
+    commitInterval() {
+      let v = parseInt(this.intervalText, 10)
+      if (!v || v < 1) v = 15
+      if (v > 3600) v = 3600
+      this.interval = v
+      this.intervalText = String(v)
       send(setGalleryInterval(this.interval)).catch(() => {})
     },
     remove(name, i) {
@@ -260,4 +279,15 @@ export default {
   background: #FFF0CF; color: #B07C14; font-size: 13px;
 }
 .sl { margin: 10px 0 4px; }
+.chips { display: flex; flex-wrap: wrap; margin: 10px 0 6px; }
+.chip2 {
+  padding: 6px 12px; margin: 0 8px 8px 0; border-radius: 16px;
+  background: #F4EFF6; color: #6A6280; font-size: 13px;
+}
+.chip2.on { background: #FFD98E; color: #B07C14; }
+.num {
+  width: 64px; height: 32px; padding: 0 8px; margin-right: 6px;
+  border-radius: 8px; background: #F4EFF6; color: #4B4459;
+  font-size: 14px; text-align: right;
+}
 </style>
