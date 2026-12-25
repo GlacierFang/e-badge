@@ -49,7 +49,7 @@
 </template>
 
 <script>
-import { send, sendOnce, state, maxChunkPayload } from '../../utils/ble.js'
+import { send, sendOnce, state, maxChunkPayload, onPacket, offPacket } from '../../utils/ble.js'
 import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
 import { readFileBytes, saveFile, toAbsolutePath, compressToBytes } from '../../utils/file.js'
@@ -319,14 +319,14 @@ export default {
       sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
         .then(async () => {
           console.log('[ebadge][crop] SET_IMG_META 已发出')
-          /* 关键：meta 之后**必须等一下**再推分片。
+          /* 关键：meta 之后**必须等设备说「就绪」**再推分片。
            * 设备端 photo_begin() 里的 fopen(tmpimg.bin,"wb") 第一次要分配 FAT 簇链，
            * 几百毫秒内 flash 一直在写、CPU 处于停顿状态 —— 这段时间空口收不到包。
            * 之前我们 meta 一发完就立刻推片，正好撞进这个窗口：片被丢掉 ->
            * ATT 写超时 -> 「传输中断」-> 用户再点一次（那时簇链已分配、不再停顿）就成功了。
-           * 现在这里等 1.5 秒，等设备把文件和簇链准备好再开始传。 */
-          console.log('[ebadge][crop] 等待设备建文件（1.5s）')
-          await new Promise(r => setTimeout(r, 1500))
+           * 新固件在 photo_begin() 成功后回一条 0x04（status=0, written=0）当「就绪」，
+           * 收到就立刻开传；旧固件没有这条信号，就等满 1.5 秒照发（兼容）。 */
+          await this.waitReady(1500)
           this.chunk(bytes, name)
         })
         .catch(e => {
@@ -422,6 +422,34 @@ export default {
         setTimeout(tick, 200)
       }
       tick()
+    },
+    /* 等设备的「就绪」信号：0x04 回执 status=0 且 written=0 = 文件已建好、可以发片。
+     * 超时（旧固件没有这条信号）就按 timeoutMs 返回，照发。 */
+    waitReady(timeoutMs) {
+      return new Promise(resolve => {
+        let done = false
+        const finish = () => {
+          if (done) return
+          done = true
+          clearTimeout(timer)
+          try { offPacket(onPkt) } catch (e) { /* ignore */ }
+          resolve()
+        }
+        const onPkt = (pkt) => {
+          if (!pkt || pkt.type !== PKG.IMG_PROGRESS || !pkt.payload) return
+          const st = pkt.payload[0]
+          const w = pkt.payload[1] | (pkt.payload[2] << 8) | (pkt.payload[3] << 16)
+          if (st === 0 && w === 0) {
+            console.log('[ebadge][crop] 设备已就绪，开始发片')
+            finish()
+          }
+        }
+        const timer = setTimeout(() => {
+          console.log('[ebadge][crop] 没等到就绪信号（' + timeoutMs + 'ms），照发')
+          finish()
+        }, timeoutMs)
+        try { onPacket(onPkt) } catch (e) { /* ignore */ }
+      })
     },
     /* 失败后自动整张重传（最多 2 次），用户不用再点。
      * 重传是安全的：设备端 photo_begin() 会 fopen(...,"wb") 重新开始写，

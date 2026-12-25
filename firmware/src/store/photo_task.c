@@ -52,7 +52,18 @@ static void handle_meta(const msg_t *m)
     if (photo_begin(m->name, m->size, m->crc) != 0) {
         ESP_LOGW(TAG, "开始收图失败");
         send_progress(2);
+        return;
     }
+    /* 「就绪」信号：文件已经建好（FAT 簇链已分配），App 可以开始发片了。
+     *
+     * 为什么需要：photo_begin() 里 fopen(tmpimg.bin,"wb") 第一次要分配簇链，
+     * 这几百毫秒里 flash 一直在写、CPU 处于停顿状态，空口收不到包。
+     * App 如果 meta 一发完就推片，片正好撞在这个窗口里被丢掉 -> 传输中断 ->
+     * 用户要点好几次才成功。现在用 status=0 + written=0 这一条回执当「就绪」，
+     * App 等到它才开始推片，就不用靠猜时间了。
+     *
+     * 兼容性：旧 App 收到 status=0 一律忽略 -> 行为不变（老固件配新 App 也照跑）。 */
+    send_progress(0);
 }
 
 static void handle_chunk(const msg_t *m)
