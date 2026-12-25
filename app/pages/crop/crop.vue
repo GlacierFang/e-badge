@@ -189,7 +189,8 @@ export default {
       this._compressTried = false  /* 非 JPEG 时才换 uni.compressImage 重来一次 */
       this._exportTry = 0         /* canvas 导出重试次数 */
       this._outPath = ''          /* 真正导出的（裁剪后的）文件路径 */
-      this._retried = false       /* 是否已经自动重传过一次 */
+      this._retried = false       /* 是否已经自动重传过 */
+      this._try = 0               /* 自动重试次数（最多 2 次） */
       this._bytes = null          /* 留一份字节，整张重传时用 */
       /* 兜底：某些 App 端机型上 canvasToTempFilePath 的回调**根本不触发**，
        * 表现就是永远卡在「传输中 0%」。3 秒还没结果就改走 compressImage。 */
@@ -316,8 +317,16 @@ export default {
         console.warn('[ebadge][crop] 写通道预热失败（不致命）：' + ((e && (e.errMsg || e.message)) || e))
       }
       sendOnce(encode(PKG.SET_IMG_META, utf8Encode(JSON.stringify(meta))))
-        .then(() => {
+        .then(async () => {
           console.log('[ebadge][crop] SET_IMG_META 已发出')
+          /* 关键：meta 之后**必须等一下**再推分片。
+           * 设备端 photo_begin() 里的 fopen(tmpimg.bin,"wb") 第一次要分配 FAT 簇链，
+           * 几百毫秒内 flash 一直在写、CPU 处于停顿状态 —— 这段时间空口收不到包。
+           * 之前我们 meta 一发完就立刻推片，正好撞进这个窗口：片被丢掉 ->
+           * ATT 写超时 -> 「传输中断」-> 用户再点一次（那时簇链已分配、不再停顿）就成功了。
+           * 现在这里等 1.5 秒，等设备把文件和簇链准备好再开始传。 */
+          console.log('[ebadge][crop] 等待设备建文件（1.5s）')
+          await new Promise(r => setTimeout(r, 1500))
           this.chunk(bytes, name)
         })
         .catch(e => {
@@ -381,7 +390,10 @@ export default {
             this.progress = Math.round((off / bytes.length) * 100)
             setTimeout(step, 30)
           })
-          .catch(e => this.fail(e.message || '传输中断'))
+          .catch(e => {
+            console.log('[ebadge][crop] 分片写入失败：' + ((e && (e.errMsg || e.message)) || e))
+            this.retryOrFail(e.message || '传输中断')
+          })
       }
       step()
     },
@@ -400,27 +412,32 @@ export default {
           return
         }
         if (p && p.status === 2) {
-          this.fail('设备校验未通过（图片没存上）')
+          this.retryOrFail('设备校验未通过（图片没存上）')
           return
         }
         if (Date.now() > deadline) {
-          /* 设备没确认：自动整张重传一次（设备端 photo_begin 会重置缓冲区，
-           * 分片从 0 重发，不会重复追加）—— 用户不该要点好几次。 */
-          if (!this._retried && this._bytes) {
-            this._retried = true
-            this.msg = '设备没确认，正在自动重传一次'
-            console.log('[ebadge][crop] 设备没确认，自动整张重传一次')
-            this._sent = false
-            state.imgProgress = null
-            this.sendBytes(this._bytes, true)
-            return
-          }
-          this.fail('设备一直没确认，可能没收到')
+          this.retryOrFail('设备一直没确认，可能没收到')
           return
         }
         setTimeout(tick, 200)
       }
       tick()
+    },
+    /* 失败后自动整张重传（最多 2 次），用户不用再点。
+     * 重传是安全的：设备端 photo_begin() 会 fopen(...,"wb") 重新开始写，
+     * 分片从 0 重发，不会把上一遍的残留追加进去。 */
+    retryOrFail(reason) {
+      if (this._try < 2 && this._bytes) {
+        this._try++
+        this.msg = reason + '，正在自动重传（' + this._try + '/2）'
+        console.log('[ebadge][crop] ' + reason + ' -> 自动整张重传第 ' + this._try + ' 次')
+        this._sent = false
+        this.progress = 0
+        state.imgProgress = null
+        setTimeout(() => this.sendBytes(this._bytes, true), 800)
+        return
+      }
+      this.fail(reason)
     },
     /* 记下本地缩略：uni 临时文件会被系统清理，复制一份到持久目录再记路径 */
     rememberLocal(name, path) {
