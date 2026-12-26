@@ -305,6 +305,7 @@ export default {
       }
       console.log('[ebadge][crop] 准备下发，字节数 ' + bytes.length)
       this._bytes = bytes
+      state.imgProgress = null
       const name = 'p' + Date.now().toString(36).slice(-7) + '.jpg'
       const meta = { name, size: bytes.length, crc32: crc32(bytes) }
       /* 写通道预热：官方文档说部分机型「订阅通知后立刻写」会报 10008。
@@ -371,8 +372,22 @@ export default {
     },
     chunk(bytes, name) {
       const CHUNK = maxChunkPayload()   /* 按协商后的 MTU 算：MTU-3(ATT)-7(包头) */
+      /* 软流控：回执只用来**看进度**，不当每一片的硬门槛。
+       *
+       * 为什么不用「一片一等回执」（上一版做法，已废弃）：
+       *   回执是 BLE 通知，会偶发丢失；一张 15KB 图按 240 字节/片是 64 片，
+       *   要求 64 条回执一条不丢，任意一条迟到/丢了就整张作废重传 —— 反而更差。
+       * written 是设备已收字节数的**累计值**：只要最近那条回执有增长，就知道设备在往前走。
+       * 所以这里只看「领先设备不超过 WINDOW 字节」：超了就等一下；
+       * 停等 STALL_MS 还不见推进就不等了，交给 ATT 写应答（write）和设备队列背压兜底。
+       * 成败只看整张发完后的 status=1（拿不到就拉图库名单核实）。 */
+      const WINDOW = CHUNK * 4          /* 最多领先设备 4 片 */
+      const STALL_MS = 1500             /* 设备 1.5s 没推进 -> 不等回执了，照发 */
       let off = 0
       let seq = 0
+      let written = 0
+      let lastAdvance = Date.now()
+      let stalled = false
       const step = () => {
         if (off >= bytes.length) {
           /* 字节发完了，但**不代表设备收对了**。
@@ -381,22 +396,37 @@ export default {
           this.waitConfirm(name)
           return
         }
+        const p = state.imgProgress
+        if (p) {
+          if (p.status === 2) {
+            console.log('[ebadge][crop] 设备回报写入失败')
+            this.retryOrFail('设备回报写入失败')
+            return
+          }
+          if (p.written > written) {
+            written = p.written
+            lastAdvance = Date.now()
+            stalled = false
+            this.progress = Math.min(99, Math.round((written / bytes.length) * 100))
+          }
+        }
+        /* 领先设备太多就等一等；停等超时后放行（回执丢了也不卡死） */
+        if (off - written >= WINDOW) {
+          if (!stalled && Date.now() - lastAdvance < STALL_MS) {
+            setTimeout(step, 50)
+            return
+          }
+          if (!stalled) {
+            stalled = true
+            console.log('[ebadge][crop] 等进度回执超过 ' + STALL_MS + 'ms，不再等，按写应答继续推进')
+          }
+        }
         const end = Math.min(off + CHUNK, bytes.length)
         const slice = bytes.slice(off, end)
         /* 分片**不能重试**：设备端是追加写，重发同一片会写两遍 -> CRC 作废 */
         sendOnce(encode(PKG.IMG_CHUNK, slice, seq++))
           .then(() => {
-            /* 等设备把这片**真的写进 FAT**再发下一片。
-             * 固件 handle_chunk() 是「先 photo_write() 落盘，再回 0x04」，
-             * 所以这条回执（written = 已收字节数）就是落盘 ACK。
-             * 用它定速 = 一次只有一片在飞，队列永远不堆：
-             *   之前固定 30ms 一片 -> 塞得比 FAT 写快 -> 队列堆满 -> 背压 -> 写超时 -> 整张作废
-             * 现在速度由设备决定，实测 15KB 大约 1~2 秒。 */
-            return this.waitAck(end, 4000)
-          })
-          .then(() => {
             off = end
-            this.progress = Math.round((off / bytes.length) * 100)
             setTimeout(step, 10)
           })
           .catch(e => {
@@ -406,39 +436,9 @@ export default {
       }
       step()
     },
-    /* 等设备的落盘 ACK：0x04 回执里的 written（已收字节数）长到 target 为止。
-     * 超时 = 这一片没被确认（可能回执丢了，也真没写进去）——
-     * 不重发这一片（重发会写两遍、CRC 作废），交给整张重传兜底。 */
-    waitAck(target, timeoutMs) {
-      return new Promise((resolve, reject) => {
-        let done = false
-        let timer = null
-        const finish = (ok) => {
-          if (done) return
-          done = true
-          if (timer) clearTimeout(timer)
-          try { offPacket(onPkt) } catch (e) { /* ignore */ }
-          if (ok) resolve()
-          else reject(new Error('设备没有确认这一片'))
-        }
-        const onPkt = (pkt) => {
-          if (!pkt || pkt.type !== PKG.IMG_PROGRESS || !pkt.payload) return
-          const w = pkt.payload[1] | (pkt.payload[2] << 8) | (pkt.payload[3] << 16)
-          if (w >= target) finish(true)
-        }
-        /* 回执可能刚好在注册监听之前就到了（ble.js 里 state.imgProgress 记着最新值） */
-        const cur = state.imgProgress
-        if (cur && cur.written >= target) { finish(true); return }
-        timer = setTimeout(() => {
-          console.log('[ebadge][crop] 等落盘回执超时（' + timeoutMs + 'ms），目标 ' + target)
-          finish(false)
-        }, timeoutMs)
-        try { onPacket(onPkt) } catch (e) { finish(false) }
-      })
-    },
     /* 等设备回执（0x04）：1=已存好 2=失败 */
     waitConfirm(name) {
-      const deadline = Date.now() + 4000
+      const deadline = Date.now() + 8000
       const tick = () => {
         const p = state.imgProgress
         if (p && p.status === 1) {

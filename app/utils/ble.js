@@ -337,7 +337,7 @@ export function sendOnce(buffer) {
 export function maxChunkPayload() {
   const mtu = state.mtu && state.mtu > 23 ? state.mtu : 23
   const n = mtu - 3 - 7
-  return n > 20 ? Math.min(n, 240) : 13
+  return n > 20 ? Math.min(n, 480) : 13
 }
 
 /* 用已知 deviceId 直连（跳过扫描） */
