@@ -2,8 +2,8 @@
     "name" : "小徽章",
     "appid" : "__UNI__308A33F",
     "description" : "电子吧唧 E-Badge 配置端",
-    "versionName" : "1.0.1",
-    "versionCode" : 101,
+    "versionName" : "1.1.0",
+    "versionCode" : 110,
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
@@ -36,7 +36,9 @@
                     "<uses-permission android:name=\"android.permission.NEARBY_WIFI_DEVICES\"/>"
                 ]
             },
-            "ios" : {},
+            "ios" : {
+                "dSYMs" : false
+            },
             "sdkConfigs" : {
                 "geolocation" : {
                     "system" : {

@@ -72,6 +72,8 @@ export default {
       intervalText: '15',
       presets: [5, 10, 15, 30, 60, 120, 300],
       fw: '',              // 设备固件版本（来自设备状态包）
+      APP_BUILD: APP_BUILD, /* 模板里要用：模块常量必须挂到 data 上，
+                              否则 Vue 报 "APP_BUILD is not defined on the instance" */
       deviceNames: [],
       total: 0,
       local: {},        // name -> 本地缩略路径
