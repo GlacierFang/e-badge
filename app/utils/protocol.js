@@ -166,6 +166,10 @@ export function setLamp(effect, rgb, brightness) {
 }
 
 /* 空闲降亮时间（秒，0 = 永不） */
+export function ping() {
+  return encode(PKG.PING, new Uint8Array(0))
+}
+
 /* 空闲降亮（秒）+ 空闲息屏（秒，0=长亮）。
  * 兼容：不传 sleepSec 时只发 2 字节（老固件只认降亮）。 */
 export function setIdle(sec, sleepSec) {

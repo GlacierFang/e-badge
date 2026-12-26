@@ -6,7 +6,7 @@
  *           倒计时卡例外：长按=换档位；双击=撤上一下并退出回菜单
  *   没有长按熄屏了：空闲降亮/息屏时长都归 App 设（可设长亮）
  *
- * 空闲降亮：无操作超过 app_idle_sec() -> 切暗色板；超过 app_sleep_sec() -> 息屏（0=长亮）
+ * 空闲：无操作超过 app_sleep_sec() -> 息屏（0=长亮，App 设）；降亮能力已删（2026-12-26）
  * 蓝牙配对：Just Works（无配对码），系统/App 发起绑定即可
  */
 #include "app/app.h"
@@ -52,6 +52,19 @@ static void exit_menu(int to_card)
     menu_close();
     s_card = to_card;
     ble_set_current_card(to_card);
+}
+
+/* App 主动操作到达时调用（PING / 切卡 / 灯效 / 传图 / 倒计时设定）：把屏点亮。
+ * 15 分钟一次的定时推送（对时/天气）不会调到这里，免得半夜自己亮起来。 */
+void ui_wake_screen(void)
+{
+    s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
+    if (!s_screen_off) return;
+    lcd_wake();
+    s_screen_off = 0;
+    gfx_set_dim(0);
+    cards_invalidate();
+    ESP_LOGI(TAG, "App -> 唤醒屏幕");
 }
 
 /* app.c 通过它切卡 */
@@ -181,20 +194,7 @@ void app_main(void)
             }
         }
 
-        /* ---- 空闲降亮 ----
-         * 单位：now / s_last_input 是**毫秒**，app_idle_sec() 是**秒**。
-         * 之前直接比 (now - s_last_input) > idle，等于把 60 秒阈值当成 60 毫秒：
-         * 开机 60ms 就进暗色板（文字全暗 = 「颜色渲染不对」），每次按键后又反复进出。 */
-        int idle = app_idle_sec();
-        int want_dim = (!s_screen_off && idle > 0 &&
-                        (now - s_last_input) > (uint32_t)idle * 1000) ? 1 : 0;
-        if (want_dim != gfx_dim()) {
-            gfx_set_dim(want_dim);
-            cards_invalidate();
-            if (want_dim) ESP_LOGI(TAG, "空闲 -> 降亮待机");
-        }
-
-        /* ---- 空闲息屏 ----
+        /* ---- 空闲息屏（降亮能力已删）----
          * 时长由 App 设（0 = 长亮）。没有手动熄屏手势了；
          * 息屏后按任意键只唤醒（上面按键分支 continue），不会误触发动作。 */
         if (!s_screen_off && usable) {

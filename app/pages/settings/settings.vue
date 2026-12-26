@@ -19,18 +19,6 @@
       <text class="t-tiny">城市决定 App 取天气用的经纬度；天气和时间都由 App 推给设备。</text>
     </view>
 
-    <!-- 空闲降亮 -->
-    <view class="card">
-      <view class="row between">
-        <text class="t-body">空闲降亮</text>
-        <view class="row">
-          <text v-for="o in idles" :key="o.v" class="chip" :class="{ on: idle === o.v }"
-                @click="pickIdle(o.v)">{{ o.name }}</text>
-        </view>
-      </view>
-      <text class="t-tiny">无操作超过这个时间，屏幕切到暗色待机（时钟仍在走）。</text>
-    </view>
-
     <!-- 空闲息屏（可长亮） -->
     <view class="card">
       <view class="row between">
@@ -43,6 +31,12 @@
       <text class="t-tiny">无操作超过这个时间就息屏省电；选「长亮」则一直亮着。息屏后按任意键只唤醒，不会误触发动作。</text>
     </view>
 
+    <!-- 唤醒屏幕 -->
+    <view class="card row between">
+      <text class="t-body">唤醒屏幕</text>
+      <view class="chip" @click="wake">唤醒设备</view>
+    </view>
+
     <!-- 使用说明 -->
     <view class="card row between" @click="openHelp">
       <text class="t-body">使用说明</text>
@@ -53,21 +47,16 @@
 
 <script>
 import { send } from '../../utils/ble.js'
-import { setIdle } from '../../utils/protocol.js'
+import { setIdle, ping } from '../../utils/protocol.js'
 import { searchCity } from '../../utils/weather.js'
 import { setCity, getCity } from '../../utils/push.js'
 
 export default {
   data() {
     return {
-      idle: 60,
       city: { name: '', lat: 0, lon: 0 },
       cityQuery: '',
       cityResults: [],
-      idles: [
-        { name: '30秒', v: 30 }, { name: '1分', v: 60 },
-        { name: '3分', v: 180 }, { name: '永不', v: 0 },
-      ],
       sleep: 0,
       sleeps: [
         { name: '长亮', v: 0 }, { name: '1分', v: 60 },
@@ -79,8 +68,6 @@ export default {
     const c = getCity()
     if (c) this.city = c
     try {
-      const iv = uni.getStorageSync('ebadge_idle')
-      if (iv != null && iv !== '') this.idle = iv
       const sv = uni.getStorageSync('ebadge_sleep')
       if (sv != null && sv !== '') this.sleep = sv
     } catch (e) { /* 没存过用默认 */ }
@@ -108,15 +95,15 @@ export default {
       setCity(c)
       uni.showToast({ title: '已设为 ' + c.name, icon: 'none' })
     },
-    pickIdle(v) {
-      this.idle = v
-      try { uni.setStorageSync('ebadge_idle', v) } catch (e) { /* ignore */ }
-      send(setIdle(v, this.sleep)).catch(() => {})
+    wake() {
+      send(ping())
+        .then(() => uni.showToast({ title: '已唤醒', icon: 'none' }))
+        .catch(() => uni.showToast({ title: '设备未连接', icon: 'none' }))
     },
     pickSleep(v) {
       this.sleep = v
       try { uni.setStorageSync('ebadge_sleep', v) } catch (e) { /* ignore */ }
-      send(setIdle(this.idle, v)).catch(() => {})
+      send(setIdle(0, v)).catch(() => {})
     },
   },
 }

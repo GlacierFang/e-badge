@@ -27,8 +27,9 @@ void app_init(void)
     s_sleep_sec = 0;
 }
 
-/* main.c 提供：切卡 */
+/* main.c 提供：切卡 / 亮屏 */
 void ui_set_card(int card_id);
+void ui_wake_screen(void);
 
 void app_set_card(int card_id)
 {
@@ -66,6 +67,8 @@ void ble_on_packet(const proto_pkt_t *pkt)
     ESP_LOGI(TAG, "RX 包 type=0x%02X len=%d", pkt->type, (int)len);
     switch (pkt->type) {
         case PKG_PING: {
+            /* App 的连接预热 / 「唤醒屏幕」按钮都发 PING：到这儿就把屏点亮 */
+            ui_wake_screen();
             uint8_t r = 1;
             ble_send(PKG_STATUS, &r, 1);
             break;
@@ -98,10 +101,12 @@ void ble_on_packet(const proto_pkt_t *pkt)
             break;
         }
         case PKG_SET_CARD: {
+            ui_wake_screen();
             if (pkt->len >= 1) app_set_card(pkt->payload[0]);
             break;
         }
         case PKG_SET_CARDS_MASK: {
+            ui_wake_screen();
             /* 卡片掩码已废弃（11 张卡永远全部在循环里）；这条包现在只带图库切换间隔（payload[2..3]） */
             if (pkt->len >= 4) {
                 uint16_t iv = (uint16_t)(pkt->payload[2] | (pkt->payload[3] << 8));
@@ -123,6 +128,7 @@ void ble_on_packet(const proto_pkt_t *pkt)
             break;
         }
         case PKG_SET_LAMP: {
+            ui_wake_screen();
             if (pkt->len >= 5) {
                 g_state.lamp_effect = pkt->payload[0];
                 g_state.lamp_color = (pkt->payload[1] << 16) | (pkt->payload[2] << 8) | pkt->payload[3];
@@ -133,6 +139,7 @@ void ble_on_packet(const proto_pkt_t *pkt)
             break;
         }
         case PKG_SET_IMG_META: {
+            ui_wake_screen();
             if (len >= (int)sizeof(json)) {
                 ESP_LOGW(TAG, "包过长 type=0x%02X len=%d（上限 %d），丢弃", pkt->type, len, (int)sizeof(json));
                 break;
@@ -228,6 +235,7 @@ void ble_on_packet(const proto_pkt_t *pkt)
             break;
         }
         case PKG_SET_TIMER: {
+            ui_wake_screen();
             if (pkt->len >= 2) {
                 int sec = (pkt->payload[0] << 8) | pkt->payload[1];
                 if (sec > 0) {

@@ -69,18 +69,15 @@ function pushLampOnce() {
               saved.brightness != null ? saved.brightness : 80)).catch(() => {})
 }
 
-/* 连上后把本机存的「降亮 / 息屏」设置推给设备（默认 60 秒 / 长亮） */
+/* 连上后把本机存的「息屏」设置推给设备（默认长亮）。降亮已删，前 2 字节固定发 0 */
 function pushIdleOnce() {
   if (!state.connected) return
-  let idle = 60
   let sleep = 0
   try {
-    const iv = uni.getStorageSync('ebadge_idle')
-    if (iv != null && iv !== '') idle = iv
     const sv = uni.getStorageSync('ebadge_sleep')
     if (sv != null && sv !== '') sleep = sv
   } catch (e) { /* 用默认 */ }
-  send(setIdle(idle, sleep)).catch(() => {})
+  send(setIdle(0, sleep)).catch(() => {})
 }
 
 export function stopPush() {
