@@ -54,17 +54,15 @@ static void exit_menu(int to_card)
     ble_set_current_card(to_card);
 }
 
-/* App 主动操作到达时调用（PING / 切卡 / 灯效 / 传图 / 倒计时设定）：把屏点亮。
+/* App 主动操作到达时调用（PING / 切卡 / 灯效 / 传图 / 倒计时设定）：请求点亮屏幕。
+ * 注意：这个函数是从 NimBLE 任务（GATT 写回调）调进来的，**不能直接碰 LCD/GFX**，
+ * 只置标志 + 刷新空闲计时，真正点屏由主循环做。
  * 15 分钟一次的定时推送（对时/天气）不会调到这里，免得半夜自己亮起来。 */
+static volatile int s_wake_req = 0;
 void ui_wake_screen(void)
 {
     s_last_input = (uint32_t)(esp_timer_get_time() / 1000);
-    if (!s_screen_off) return;
-    lcd_wake();
-    s_screen_off = 0;
-    gfx_set_dim(0);
-    cards_invalidate();
-    ESP_LOGI(TAG, "App -> 唤醒屏幕");
+    s_wake_req = 1;
 }
 
 /* app.c 通过它切卡 */
@@ -134,6 +132,18 @@ void app_main(void)
         }
         /* 能不能操作/显示卡片：连着，或者连过一次（之后断开了照样能用） */
         int usable = linked || s_ever_linked;
+
+        /* ---- App 请求唤醒（标志由 BLE 任务置，这里在主线程序里点屏） ---- */
+        if (s_wake_req) {
+            s_wake_req = 0;
+            if (s_screen_off) {
+                lcd_wake();
+                s_screen_off = 0;
+                gfx_set_dim(0);
+                cards_invalidate();
+                ESP_LOGI(TAG, "App -> 唤醒屏幕");
+            }
+        }
 
         /* ---- 按键 ---- */
         input_event_t ev = input_poll();
