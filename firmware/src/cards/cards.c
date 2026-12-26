@@ -125,6 +125,7 @@ static void gallery_render(void)
 static void gallery_tick(uint32_t now)
 {
     uint32_t iv = (uint32_t)(g_state.gallery_interval > 0 ? g_state.gallery_interval : 15) * 1000;
+    if ((int32_t)(now - s_gallery_at) < 0) { s_gallery_at = now; return; }  /* 基准超前/回绕先对齐 */
     if (now - s_gallery_at >= iv) {
         s_gallery_at = now;
         int n = photo_count();
@@ -410,6 +411,14 @@ static void timer_long(void)
 static void timer_tick(uint32_t now)
 {
     if (!g_state.timer_running) {
+        s_last_tick = now;
+        return;
+    }
+    /* 基准可能比本轮的 now 超前 1~2ms（timer_click 用的是"此刻"的 esp_timer，
+     * 而 now 是主循环本轮开头取的，跨过一个毫秒边界就会超前）。
+     * 无符号相减会变成巨大的数 -> 后续每轮都判成"过了 1 秒"、倒计时狂掉（5 分钟几十秒跑完）。
+     * 所以先用有符号比较钳一次；同时兼顾 32 位回绕。 */
+    if ((int32_t)(now - s_last_tick) < 0) {
         s_last_tick = now;
         return;
     }

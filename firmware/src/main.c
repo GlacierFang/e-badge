@@ -209,7 +209,9 @@ void app_main(void)
          * 息屏后按任意键只唤醒（上面按键分支 continue），不会误触发动作。 */
         if (!s_screen_off && usable) {
             int sleep_sec = app_sleep_sec();
-            if (sleep_sec > 0 && (now - s_last_input) > (uint32_t)sleep_sec * 1000) {
+            /* 有符号比较：s_last_input 可能比本轮的 now 超大几毫秒（App 唤醒用的是"此刻"的
+             * 时间），无符号相减会变成巨大值 -> 刚唤醒就立刻又息屏。 */
+            if (sleep_sec > 0 && (int32_t)(now - s_last_input) > (int32_t)sleep_sec * 1000) {
                 lcd_sleep();
                 s_screen_off = 1;
                 ESP_LOGI(TAG, "空闲 -> 息屏");

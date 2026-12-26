@@ -10,6 +10,6 @@
 #ifndef FW_VERSION_H
 #define FW_VERSION_H
 
-#define FW_VERSION "2026.12.26c"
+#define FW_VERSION "2026.12.26d"
 
 #endif /* FW_VERSION_H */
