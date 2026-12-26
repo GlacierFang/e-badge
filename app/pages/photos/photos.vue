@@ -79,10 +79,10 @@ export default {
       local: {},        // name -> 本地缩略路径
       thumbs: {},       // name -> 设备回传的真实图片（data URL）
       thumbState: {},   // name -> '读取中' | '失败'
-      _fetching: {},    // name -> 正在读回中
-      _pending: null,   // 当前在读的那一张 { name, off, chunks }
-      _pendingTimer: null,
-      _lastPhotos: -1,  // 上次看到的设备图库张数（变了才重拉名单）
+      fetching: {},    // name -> 正在读回中
+      pending: null,   // 当前在读的那一张 { name, off, chunks }
+      pendingTimer: null,
+      lastPhotos: -1,  // 上次看到的设备图库张数（变了才重拉名单）
     }
   },
   created() {
@@ -93,8 +93,8 @@ export default {
         /* 设备状态包（0x09）每 5 秒来一次（心跳）。只在**图库张数变了**时才重拉名单 ——
          * 否则固件每 5 秒就会收到一个 0x20，白白刷屏。 */
         const n = pkt.json && pkt.json.photos
-        if (n != null && n !== this._lastPhotos) {
-          this._lastPhotos = n
+        if (n != null && n !== this.lastPhotos) {
+          this.lastPhotos = n
           this.sync()
         }
       } else if (pkt.type === 0x20) {
@@ -141,42 +141,42 @@ export default {
     },
     /* 从设备读回图片（一次一张，读完再下一张 —— 设备端是单队列） */
     fetchNextThumb() {
-      if (this._pending) return
+      if (this.pending) return
       for (let i = 0; i < this.deviceNames.length; i++) {
         const nm = this.deviceNames[i]
-        if (!nm || this.thumbs[nm] || this._fetching[nm]) continue
-        this._fetching[nm] = true
+        if (!nm || this.thumbs[nm] || this.fetching[nm]) continue
+        this.fetching[nm] = true
         this.thumbState = Object.assign({}, this.thumbState, { [nm]: '读取中' })
-        this._pending = { name: nm, off: 0, chunks: [] }
+        this.pending = { name: nm, off: 0, chunks: [] }
         this.requestChunk()
         return
       }
     },
     requestChunk() {
-      const pend = this._pending
+      const pend = this.pending
       if (!pend) return
-      if (this._pendingTimer) clearTimeout(this._pendingTimer)
+      if (this.pendingTimer) clearTimeout(this.pendingTimer)
       /* 一段时间没回音就重问这一段（别把整张图卡死） */
-      this._pendingTimer = setTimeout(() => {
-        if (this._pending === pend) {
+      this.pendingTimer = setTimeout(() => {
+        if (this.pending === pend) {
           console.log('[ebadge][photos] 读回超时，重问 offset=' + pend.off)
           this.requestChunk()
         }
       }, READ_TIMEOUT)
       send(photoReq(pend.name, pend.off, READ_CHUNK)).catch(e => {
         console.log('[ebadge][photos] 读回图片失败：' + ((e && (e.errMsg || e.message)) || e))
-        if (this._pendingTimer) { clearTimeout(this._pendingTimer); this._pendingTimer = null }
-        this._fetching[pend.name] = false
-        this._pending = null
+        if (this.pendingTimer) { clearTimeout(this.pendingTimer); this.pendingTimer = null }
+        this.fetching[pend.name] = false
+        this.pending = null
         this.thumbState = Object.assign({}, this.thumbState, { [pend.name]: '失败' })
       })
     },
     /* 设备回传的一段：payload = offset(4B LE) + total(4B LE) + 图片字节 */
     onPhotoData(pkt) {
       const p = pkt.payload
-      const pend = this._pending
+      const pend = this.pending
       if (!p || p.length < 8 || !pend) return
-      if (this._pendingTimer) { clearTimeout(this._pendingTimer); this._pendingTimer = null }
+      if (this.pendingTimer) { clearTimeout(this.pendingTimer); this.pendingTimer = null }
       const off = p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24)
       const total = p[4] | (p[5] << 8) | (p[6] << 16) | (p[7] << 24)
       const n = p.length - 8
@@ -184,8 +184,8 @@ export default {
       pend.off = off + n
       if (total > 0 && pend.off >= total) {
         /* 收齐了（按设备给的总字节数判定，不靠短包猜） */
-        this._pending = null
-        this._fetching[pend.name] = false
+        this.pending = null
+        this.fetching[pend.name] = false
         const total = pend.chunks.reduce((a, c) => a + c.length, 0)
         if (total > 0) {
           const bytes = new Uint8Array(total)
@@ -211,8 +211,8 @@ export default {
       } else {
         if (n <= 0) {
           /* 设备说这段读不到（文件没了？）：停，别死循环 */
-          this._pending = null
-          this._fetching[pend.name] = false
+          this.pending = null
+          this.fetching[pend.name] = false
           this.thumbState = Object.assign({}, this.thumbState, { [pend.name]: '失败' })
         } else {
           this.requestChunk()
