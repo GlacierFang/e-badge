@@ -196,19 +196,31 @@ export function writePersistent(bytes, name) {
     }
     const u8 = toBytes(bytes)
     if (!u8.length) { reject(new Error('要写的数据是空的')); return }
+    /* writeAsBinary 吃的是 **Base64 字符串**（不是 ArrayBuffer），官方文档/社区一致 */
+    let b64 = ''
+    try {
+      if (typeof uni !== 'undefined' && typeof uni.arrayBufferToBase64 === 'function') {
+        b64 = uni.arrayBufferToBase64(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength))
+      }
+    } catch (e) { /* 下面统一报错 */ }
+    if (!b64) { reject(new Error('转 base64 失败')); return }
+    const es = (e) => {
+      if (!e) return ''
+      return e.message || e.errMsg || ('code=' + e.code + ' ' + (() => { try { return JSON.stringify(e) } catch (x) { return '' } })())
+    }
     try {
       plus.io.requestFileSystem(plus.io.PRIVATE_DOC, fs => {
         fs.root.getDirectory('ebadge_thumbs', { create: true }, dir => {
           dir.getFile(name, { create: true }, fileEntry => {
             fileEntry.createWriter(writer => {
               writer.onwrite = () => resolve('_doc/ebadge_thumbs/' + name)
-              writer.onerror = e => reject(new Error('FileWriter 出错：' + ((e && e.message) || e)))
-              try { writer.writeAsBinary(u8.buffer) } catch (e) { reject(e) }
-            }, e => reject(new Error('createWriter 失败：' + ((e && e.message) || e))))
-          }, e => reject(new Error('getFile 失败：' + ((e && e.message) || e))))
-        }, e => reject(new Error('getDirectory 失败：' + ((e && e.message) || e))))
-      }, e => reject(new Error('requestFileSystem 失败：' + ((e && e.message) || e))))
-    } catch (e) { reject(e) }
+              writer.onerror = e => reject(new Error('FileWriter 出错：' + es(e)))
+              try { writer.writeAsBinary(b64) } catch (e) { reject(new Error('writeAsBinary 失败：' + es(e))) }
+            }, e => reject(new Error('createWriter 失败：' + es(e))))
+          }, e => reject(new Error('getFile 失败：' + es(e))))
+        }, e => reject(new Error('getDirectory 失败：' + es(e))))
+      }, e => reject(new Error('requestFileSystem 失败：' + es(e))))
+    } catch (e) { reject(new Error('plus.io 写文件异常：' + es(e))) }
   })
 }
 

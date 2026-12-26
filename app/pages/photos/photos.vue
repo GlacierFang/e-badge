@@ -206,7 +206,7 @@ export default {
           /* 读回来的真图存一份到本机（_doc/ebadge_thumbs），下次进页面直接显示 */
           writePersistent(bytes, pend.name)
             .then(p => this.rememberLocalThumb(pend.name, p))
-            .catch(e => console.log('[ebadge][photos] 缓存缩略图失败：' + ((e && e.message) || e)))
+            .catch(e => console.log('[ebadge][photos] 缓存缩略图失败：' + ((e && (e.message || e.errMsg)) || e)))
           if (b64) {
             this.thumbs = Object.assign({}, this.thumbs, {
               [pend.name]: 'data:image/jpeg;base64,' + b64,
