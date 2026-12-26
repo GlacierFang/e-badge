@@ -166,10 +166,17 @@ export function setLamp(effect, rgb, brightness) {
 }
 
 /* 空闲降亮时间（秒，0 = 永不） */
-export function setIdle(sec) {
-  const p = new Uint8Array(2)
+/* 空闲降亮（秒）+ 空闲息屏（秒，0=长亮）。
+ * 兼容：不传 sleepSec 时只发 2 字节（老固件只认降亮）。 */
+export function setIdle(sec, sleepSec) {
+  const hasSleep = sleepSec != null
+  const p = new Uint8Array(hasSleep ? 4 : 2)
   p[0] = sec & 0xff
   p[1] = (sec >> 8) & 0xff
+  if (hasSleep) {
+    p[2] = sleepSec & 0xff
+    p[3] = (sleepSec >> 8) & 0xff
+  }
   return encode(PKG.SET_IDLE, p)
 }
 

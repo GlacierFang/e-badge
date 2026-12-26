@@ -28,7 +28,19 @@
                 @click="pickIdle(o.v)">{{ o.name }}</text>
         </view>
       </view>
-      <text class="t-tiny">无操作超过这个时间，屏幕切到暗色待机（时钟仍在走）。长按按键是彻底熄屏。</text>
+      <text class="t-tiny">无操作超过这个时间，屏幕切到暗色待机（时钟仍在走）。</text>
+    </view>
+
+    <!-- 空闲息屏（可长亮） -->
+    <view class="card">
+      <view class="row between">
+        <text class="t-body">空闲息屏</text>
+        <view class="row" style="flex-wrap: wrap; justify-content: flex-end;">
+          <text v-for="o in sleeps" :key="o.v" class="chip" :class="{ on: sleep === o.v }"
+                @click="pickSleep(o.v)">{{ o.name }}</text>
+        </view>
+      </view>
+      <text class="t-tiny">无操作超过这个时间就息屏省电；选「长亮」则一直亮着。息屏后按任意键只唤醒，不会误触发动作。</text>
     </view>
 
     <!-- 使用说明 -->
@@ -56,11 +68,22 @@ export default {
         { name: '30秒', v: 30 }, { name: '1分', v: 60 },
         { name: '3分', v: 180 }, { name: '永不', v: 0 },
       ],
+      sleep: 0,
+      sleeps: [
+        { name: '长亮', v: 0 }, { name: '1分', v: 60 },
+        { name: '3分', v: 180 }, { name: '5分', v: 300 }, { name: '10分', v: 600 },
+      ],
     }
   },
   created() {
     const c = getCity()
     if (c) this.city = c
+    try {
+      const iv = uni.getStorageSync('ebadge_idle')
+      if (iv != null && iv !== '') this.idle = iv
+      const sv = uni.getStorageSync('ebadge_sleep')
+      if (sv != null && sv !== '') this.sleep = sv
+    } catch (e) { /* 没存过用默认 */ }
   },
   methods: {
     openHelp() {
@@ -87,7 +110,13 @@ export default {
     },
     pickIdle(v) {
       this.idle = v
-      send(setIdle(v)).catch(() => {})
+      try { uni.setStorageSync('ebadge_idle', v) } catch (e) { /* ignore */ }
+      send(setIdle(v, this.sleep)).catch(() => {})
+    },
+    pickSleep(v) {
+      this.sleep = v
+      try { uni.setStorageSync('ebadge_sleep', v) } catch (e) { /* ignore */ }
+      send(setIdle(this.idle, v)).catch(() => {})
     },
   },
 }

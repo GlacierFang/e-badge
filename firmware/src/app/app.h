@@ -8,5 +8,7 @@ void app_init(void);
 void app_set_card(int card_id);
 void app_set_idle(int sec);
 int  app_idle_sec(void);
+void app_set_sleep(int sec);
+int  app_sleep_sec(void);
 
 #endif /* APP_H */

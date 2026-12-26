@@ -3,7 +3,7 @@
  * 设备侧收到就更新；设备没连上时，它会自己走 Wi-Fi 兜底取同一份数据（Open-Meteo）。
  */
 import { send, state, setDisconnectHandler } from './ble.js'
-import { setWeather, setTime, setLamp } from './protocol.js'
+import { setWeather, setTime, setLamp, setIdle } from './protocol.js'
 import { fetchWeather, timePayload } from './weather.js'
 
 const PUSH_INTERVAL = 15 * 60 * 1000
@@ -52,6 +52,7 @@ export function pushNow() {
 export function startPush() {
   pushNow()
   pushLampOnce()
+  pushIdleOnce()
   if (timer) return
   timer = setInterval(pushNow, PUSH_INTERVAL)
 }
@@ -66,6 +67,20 @@ function pushLampOnce() {
   const rgb = parseInt(String(saved.color || '#FFC24B').slice(1), 16)
   send(setLamp(saved.effect != null ? saved.effect : 1, rgb,
               saved.brightness != null ? saved.brightness : 80)).catch(() => {})
+}
+
+/* 连上后把本机存的「降亮 / 息屏」设置推给设备（默认 60 秒 / 长亮） */
+function pushIdleOnce() {
+  if (!state.connected) return
+  let idle = 60
+  let sleep = 0
+  try {
+    const iv = uni.getStorageSync('ebadge_idle')
+    if (iv != null && iv !== '') idle = iv
+    const sv = uni.getStorageSync('ebadge_sleep')
+    if (sv != null && sv !== '') sleep = sv
+  } catch (e) { /* 用默认 */ }
+  send(setIdle(idle, sleep)).catch(() => {})
 }
 
 export function stopPush() {

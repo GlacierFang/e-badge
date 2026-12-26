@@ -384,6 +384,13 @@ static void timer_click(void)
     g_state.timer_running = !g_state.timer_running;
     s_last_tick = (uint32_t)(esp_timer_get_time() / 1000);
 }
+/* 倒计时卡双击 = 退出回菜单（主循环在开菜单前调它）：
+ * 把刚才那次单击撤回来 —— 单击只是翻转了 timer_running，翻回去即可。 */
+static void timer_dbl(void)
+{
+    g_state.timer_running = !g_state.timer_running;
+    s_last_tick = (uint32_t)(esp_timer_get_time() / 1000);
+}
 
 /* 倒计时卡长按：在预设档位里循环（5 -> 25 -> 45 -> 90 -> 5 分钟），不用手机设 */
 static void timer_long(void)
@@ -495,7 +502,7 @@ const card_t g_cards[CARD_COUNT] = {
     { weather_render, NULL,       NULL,         NULL, NULL },
     { woodfish_render, NULL,     woodfish_click, NULL, NULL },
     { lamp_render,  NULL,        lamp_click,   NULL, NULL },
-    { timer_render, timer_tick,  timer_click,  NULL, timer_long },
+    { timer_render, timer_tick,  timer_click,  timer_dbl, timer_long },
     { calendar_render, NULL,     NULL,         NULL, NULL },
     { clear_dev_render, NULL,    clear_dev_click, NULL, NULL },
 };

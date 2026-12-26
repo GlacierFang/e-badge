@@ -3,8 +3,8 @@
  * 每张卡一个模块，统一接口（见 08-交互与卡片菜单.md）：
  *   render  整屏绘制
  *   tick    定时推进（转盘、灯效、时钟、图库间隔、倒计时）
- *   click   单击（展示卡=回菜单；互动卡=核心动作）
- *   dbl     双击（卡内子项）
+ *   click   单击（无动作的卡=打开菜单；互动卡=核心动作；松手立刻执行）
+ *   dbl     双击（2026-12-26 只给倒计时卡：撤销上一下 + 主循环随后回菜单）
  *
  * 卡 ID 与 docs/08 §6 一致：0 图库 1 时钟 2 天气月相 3 木鱼
  *                          4 氛围灯 5 倒计时 6 日历 7 重置设备
@@ -23,7 +23,7 @@ typedef struct {
     void (*tick)(uint32_t now_ms);
     void (*click)(void);
     void (*dbl)(void);
-    void (*longp)(void);   /* 卡片级长按（非空则长按不熄屏，改调它） */
+    void (*longp)(void);   /* 卡片级长按（目前只有倒计时卡：换档位；其他卡长按=回菜单） */
 } card_t;
 
 extern const card_t g_cards[CARD_COUNT];

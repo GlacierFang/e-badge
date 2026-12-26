@@ -2,20 +2,21 @@
   <view class="page">
     <view class="card">
       <text class="t-title">一颗按键的三个手势</text>
-      <text class="t-tiny">消抖 20ms · 双击窗口 300ms · 长按 600ms</text>
+      <text class="t-tiny">消抖 20ms · 双击窗口 280ms · 长按 600ms</text>
       <view class="tbl">
         <view class="tr th"><text class="c1">场景</text><text class="c2">单击</text><text class="c3">双击</text><text class="c4">长按</text></view>
-        <view class="tr"><text class="c1">卡片上（互动卡）</text><text class="c2">卡内动作</text><text class="c3">回菜单</text><text class="c4">熄屏/唤醒</text></view>
-        <view class="tr"><text class="c1">卡片上（其他卡）</text><text class="c2">打开菜单</text><text class="c3">打开菜单</text><text class="c4">熄屏/唤醒</text></view>
-        <view class="tr"><text class="c1">菜单里</text><text class="c2">下一项</text><text class="c3">上一项</text><text class="c4">确认进入</text></view>
+        <view class="tr"><text class="c1">一般卡片</text><text class="c2">卡内动作</text><text class="c3">无</text><text class="c4">退出回菜单</text></view>
+        <view class="tr"><text class="c1">时钟/天气/日历</text><text class="c2">打开菜单</text><text class="c3">无</text><text class="c4">回菜单</text></view>
+        <view class="tr"><text class="c1">倒计时卡</text><text class="c2">开始/暂停</text><text class="c3">退出回菜单</text><text class="c4">换时长</text></view>
+        <view class="tr"><text class="c1">菜单里</text><text class="c2">下一项</text><text class="c3">无</text><text class="c4">确认进入</text></view>
       </view>
-      <text class="t-tiny">熄屏后按任意一下只唤醒，不会误触发动作。</text>
-      <text class="t-tiny">例外：倒计时卡上长按 = 换时长（不熄屏）；要熄屏请先双击回菜单再长按。</text>
+      <text class="t-tiny">单击松手立刻生效，不用等；双击只在倒计时卡上表示“退出”，其余地方快速点两下就是两下。</text>
+      <text class="t-tiny">没有长按熄屏：息屏时长在 App「设置 → 空闲息屏」里调（可设长亮）；息屏后按任意一下只唤醒，不会误触发动作。</text>
     </view>
 
     <view class="card">
       <text class="t-title">首次使用</text>
-      <text class="t-sub">1. 用 1208YD 开关开机（长按是熄屏，不是断电）。</text>
+      <text class="t-sub">1. 用 1208YD 开关开机（那个开关是断电，不是熄屏）。</text>
       <text class="t-sub">2. App 首页点「搜索设备」，在列表里点 E-Badge，连上就能用（没有配对码，也没有绑定）。</text>
       <text class="t-sub">3. 连上后 App 自动推时间和天气；之后每 15 分钟推一次。</text>
       <text class="t-tiny">App 关闭后设备照常能用：时间、天气、图库、所有按键操作都在设备上。</text>
@@ -67,11 +68,11 @@ export default {
   data() {
     return {
       cards: [
-        { name: '图库', desc: '照片轮播；单击切下一张；双击回菜单' },
+        { name: '图库', desc: '照片轮播；单击切下一张；长按回菜单' },
         { name: '时钟', desc: '数字时钟 + 日期 + 星期；单击打开菜单' },
         { name: '天气', desc: '温度 + 天气图标 + 文案；单击打开菜单' },
-        { name: '木鱼', desc: '单击敲一下 +1 功德（已保存）；双击回菜单' },
-        { name: '氛围灯', desc: '单击换效果；双击回菜单' },
+        { name: '木鱼', desc: '单击敲一下 +1 功德（已保存）；长按回菜单' },
+        { name: '氛围灯', desc: '单击换效果；长按回菜单' },
         { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },
         { name: '重置设备', desc: '单击 → 6 秒内再点一次确认；清空配置并重启（图库保留）' },

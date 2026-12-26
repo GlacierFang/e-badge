@@ -1,11 +1,12 @@
 /* 电子吧唧 E-Badge —— 主程序
  *
- * 交互（docs/08）：
- *   主界面：单击=开菜单(或互动卡动作) · 双击=卡内子项 · 长按=熄屏/唤醒
- *   菜单  ：单击=下一项 · 双击=上一项 · 长按=确认进入
- *   互动卡：单击=核心动作 · 双击=回菜单
+ * 交互（docs/08，2026-12-26 定稿）：
+ *   菜单  ：单击=下一项（立刻）· 长按=进入当前项（没有双击，快速两下=两格）
+ *   卡片  ：单击=卡片动作（无动作卡=打开菜单）· 长按=退出回菜单
+ *           倒计时卡例外：长按=换档位；双击=撤上一下并退出回菜单
+ *   没有长按熄屏了：空闲降亮/息屏时长都归 App 设（可设长亮）
  *
- * 空闲降亮：无操作超过 app_idle_sec() -> 切暗色板（类似息屏待机）
+ * 空闲降亮：无操作超过 app_idle_sec() -> 切暗色板；超过 app_sleep_sec() -> 息屏（0=长亮）
  * 蓝牙配对：Just Works（无配对码），系统/App 发起绑定即可
  */
 #include "app/app.h"
@@ -34,8 +35,6 @@ static const char *TAG = "ebadge";
 
 static int s_card = 0;             /* 当前卡 */
 static int s_menu_sel = 0;          /* 菜单选中项 */
-static int s_menu_click_from = 0;    /* 上一次单击（前进一格）之前的选中项 */
-static uint32_t s_menu_click_at = 0; /* 上一次单击的时刻 */
 static int s_screen_off = 0;        /* 熄屏 */
 static uint32_t s_last_input = 0;
 static uint32_t s_last_render = 0;
@@ -46,7 +45,6 @@ static void enter_menu(void)
 {
     menu_open();
     s_menu_sel = s_card;
-    s_menu_click_at = 0;
 }
 
 static void exit_menu(int to_card)
@@ -135,30 +133,29 @@ void app_main(void)
                 cards_invalidate();
                 continue;
             }
-            /* 「迟到双击」（双击按得慢，单击已经先发出去了）：
-             * 菜单里 = 双击（回退一格）；卡片里 = 普通单击（两次慢点 = 两次动作）。 */
-            if (ev == EV_LATE_DOUBLE && !menu_is_open()) ev = EV_CLICK;
-
             /* 按键事件上报给 App */
             uint8_t e = (ev == EV_CLICK) ? 1 : (ev == EV_DOUBLE ? 2 : 3);
             ble_send(PKG_BUTTON, &e, 1);
 
+            /* 手势语义（2026-12-26 定稿）：
+             *   菜单   ：单击 = 下一项，长按 = 进入当前项（没有双击；快速两下 = 两格）
+             *   卡片   ：单击 = 卡片动作（无动作卡 = 打开菜单）
+             *           长按 = 退出回菜单（倒计时卡长按仍是换档位）
+             *           双击 = 目前只有倒计时卡有：撤上一下 + 退出回菜单
+             *   熄屏   ：没有手势了 —— 空闲时长由 App 设（可设长亮），见下面的空闲息屏 */
             switch (ev) {
                 case EV_LONG:
                     if (menu_is_open()) {
                         exit_menu(s_menu_sel);   /* 菜单里长按 = 确认进入 */
                     } else if (g_cards[s_card].longp) {
-                        g_cards[s_card].longp();   /* 卡片自带长按动作（倒计时：换档位） */
+                        g_cards[s_card].longp();   /* 倒计时卡长按 = 换档位 */
                     } else {
-                        lcd_sleep();
-                        s_screen_off = 1;
+                        enter_menu();              /* 卡片里长按 = 退出回菜单 */
                     }
                     break;
                 case EV_CLICK:
                     if (menu_is_open()) {
-                        s_menu_click_from = s_menu_sel;
                         s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
-                        s_menu_click_at = now;
                     } else if (g_cards[s_card].click) {
                         g_cards[s_card].click();
                     } else {
@@ -167,30 +164,16 @@ void app_main(void)
                     break;
                 case EV_DOUBLE:
                     if (menu_is_open()) {
-                        s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
+                        /* 菜单里没有双击语义：第二下照样当一次「下一项」 */
+                        s_menu_sel = (s_menu_sel + 1) % CARD_COUNT;
                     } else if (g_cards[s_card].dbl) {
+                        /* 倒计时卡：撤销刚才那次单击，再退出回菜单 */
                         g_cards[s_card].dbl();
-                    } else {
                         enter_menu();
-                    }
-                    break;
-                case EV_LATE_DOUBLE:
-                    /* 菜单里：把刚才那次「前进一格」撤销掉，再退一格 ->
-                     * 净效果仍然是回到上一个选项（双击永远只退一格，
-                     * 绝不会出现「双击按得慢 -> 反而前进了两格」）。 */
-                    if (menu_is_open()) {
-                        if (s_menu_click_at && (now - s_menu_click_at) <= 700) {
-                            s_menu_sel = (s_menu_click_from + CARD_COUNT - 1) % CARD_COUNT;
-                        } else {
-                            s_menu_sel = (s_menu_sel + CARD_COUNT - 1) % CARD_COUNT;
-                        }
-                        s_menu_click_at = 0;
                     } else {
-                        if (g_cards[s_card].click) {
-                            g_cards[s_card].click();
-                        } else {
-                            enter_menu();
-                        }
+                        /* 其他卡没有双击：第二下当普通单击处理 */
+                        if (g_cards[s_card].click) g_cards[s_card].click();
+                        else enter_menu();
                     }
                     break;
                 default:
@@ -209,6 +192,18 @@ void app_main(void)
             gfx_set_dim(want_dim);
             cards_invalidate();
             if (want_dim) ESP_LOGI(TAG, "空闲 -> 降亮待机");
+        }
+
+        /* ---- 空闲息屏 ----
+         * 时长由 App 设（0 = 长亮）。没有手动熄屏手势了；
+         * 息屏后按任意键只唤醒（上面按键分支 continue），不会误触发动作。 */
+        if (!s_screen_off && usable) {
+            int sleep_sec = app_sleep_sec();
+            if (sleep_sec > 0 && (now - s_last_input) > (uint32_t)sleep_sec * 1000) {
+                lcd_sleep();
+                s_screen_off = 1;
+                ESP_LOGI(TAG, "空闲 -> 息屏");
+            }
         }
 
         /* ---- 定时推进 ---- */

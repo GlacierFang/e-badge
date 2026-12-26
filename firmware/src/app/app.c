@@ -18,11 +18,13 @@
 
 static const char *TAG = "app";
 
-static int s_idle_sec = 60;
+static int s_idle_sec = 60;   /* 空闲降亮（秒）：到点切暗色板 */
+static int s_sleep_sec = 0;   /* 空闲息屏（秒）：0 = 长亮（App 控制，2026-12-26） */
 
 void app_init(void)
 {
     s_idle_sec = 60;
+    s_sleep_sec = 0;
 }
 
 /* main.c 提供：切卡 */
@@ -42,6 +44,17 @@ void app_set_idle(int sec)
 int app_idle_sec(void)
 {
     return s_idle_sec;
+}
+
+void app_set_sleep(int sec)
+{
+    s_sleep_sec = sec;
+    ESP_LOGI(TAG, "空闲息屏 = %d 秒（0=长亮）", sec);
+}
+
+int app_sleep_sec(void)
+{
+    return s_sleep_sec;
 }
 
 void ble_on_packet(const proto_pkt_t *pkt)
@@ -98,9 +111,14 @@ void ble_on_packet(const proto_pkt_t *pkt)
             break;
         }
         case PKG_SET_IDLE: {
+            /* 兼容：老 App 只发 2 字节（降亮秒数）；新 App 再跟 2 字节息屏秒数（0=长亮） */
             if (pkt->len >= 2) {
                 uint16_t sec = (uint16_t)(pkt->payload[0] | (pkt->payload[1] << 8));
                 app_set_idle(sec);
+            }
+            if (pkt->len >= 4) {
+                uint16_t ss = (uint16_t)(pkt->payload[2] | (pkt->payload[3] << 8));
+                app_set_sleep(ss);
             }
             break;
         }
