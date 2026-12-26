@@ -50,7 +50,7 @@
 
 <script>
 import { send, sendOnce, state, maxChunkPayload, onPacket, offPacket } from '../../utils/ble.js'
-import { PKG, encode, utf8Encode } from '../../utils/protocol.js'
+import { PKG, encode, utf8Encode, photoList } from '../../utils/protocol.js'
 import { crc32 } from '../../utils/crc32.js'
 import { readFileBytes, saveFile, toAbsolutePath, compressToBytes } from '../../utils/file.js'
 
@@ -377,7 +377,7 @@ export default {
         if (off >= bytes.length) {
           /* 字节发完了，但**不代表设备收对了**。
            * 等设备的 0x04 回执：status=1 才算真正存成功（CRC 已校验通过），
-           * status=2 是失败。等不到回执就报「设备没确认」，别假装成功。 */
+           * status=2 是失败。等不到回执就去问设备「图库里到底有没有这张」。 */
           this.waitConfirm(name)
           return
         }
@@ -386,29 +386,63 @@ export default {
         /* 分片**不能重试**：设备端是追加写，重发同一片会写两遍 -> CRC 作废 */
         sendOnce(encode(PKG.IMG_CHUNK, slice, seq++))
           .then(() => {
+            /* 等设备把这片**真的写进 FAT**再发下一片。
+             * 固件 handle_chunk() 是「先 photo_write() 落盘，再回 0x04」，
+             * 所以这条回执（written = 已收字节数）就是落盘 ACK。
+             * 用它定速 = 一次只有一片在飞，队列永远不堆：
+             *   之前固定 30ms 一片 -> 塞得比 FAT 写快 -> 队列堆满 -> 背压 -> 写超时 -> 整张作废
+             * 现在速度由设备决定，实测 15KB 大约 1~2 秒。 */
+            return this.waitAck(end, 4000)
+          })
+          .then(() => {
             off = end
             this.progress = Math.round((off / bytes.length) * 100)
-            setTimeout(step, 30)
+            setTimeout(step, 10)
           })
           .catch(e => {
-            console.log('[ebadge][crop] 分片写入失败：' + ((e && (e.errMsg || e.message)) || e))
+            console.log('[ebadge][crop] 分片失败：' + ((e && (e.errMsg || e.message)) || e))
             this.retryOrFail(e.message || '传输中断')
           })
       }
       step()
     },
+    /* 等设备的落盘 ACK：0x04 回执里的 written（已收字节数）长到 target 为止。
+     * 超时 = 这一片没被确认（可能回执丢了，也真没写进去）——
+     * 不重发这一片（重发会写两遍、CRC 作废），交给整张重传兜底。 */
+    waitAck(target, timeoutMs) {
+      return new Promise((resolve, reject) => {
+        let done = false
+        let timer = null
+        const finish = (ok) => {
+          if (done) return
+          done = true
+          if (timer) clearTimeout(timer)
+          try { offPacket(onPkt) } catch (e) { /* ignore */ }
+          if (ok) resolve()
+          else reject(new Error('设备没有确认这一片'))
+        }
+        const onPkt = (pkt) => {
+          if (!pkt || pkt.type !== PKG.IMG_PROGRESS || !pkt.payload) return
+          const w = pkt.payload[1] | (pkt.payload[2] << 8) | (pkt.payload[3] << 16)
+          if (w >= target) finish(true)
+        }
+        /* 回执可能刚好在注册监听之前就到了（ble.js 里 state.imgProgress 记着最新值） */
+        const cur = state.imgProgress
+        if (cur && cur.written >= target) { finish(true); return }
+        timer = setTimeout(() => {
+          console.log('[ebadge][crop] 等落盘回执超时（' + timeoutMs + 'ms），目标 ' + target)
+          finish(false)
+        }, timeoutMs)
+        try { onPacket(onPkt) } catch (e) { finish(false) }
+      })
+    },
     /* 等设备回执（0x04）：1=已存好 2=失败 */
     waitConfirm(name) {
-      const deadline = Date.now() + 6000
+      const deadline = Date.now() + 4000
       const tick = () => {
         const p = state.imgProgress
         if (p && p.status === 1) {
-          this.progress = 100
-          this.sending = false
-          this.msg = '已保存到设备'
-          /* 缩略图用**裁剪后**的那张（= 设备上的那张），不是原图 */
-          this.rememberLocal(name, this._outPath || this.src)
-          state.imgProgress = null
+          this.finishOk(name)
           return
         }
         if (p && p.status === 2) {
@@ -416,12 +450,54 @@ export default {
           return
         }
         if (Date.now() > deadline) {
-          this.retryOrFail('设备一直没确认，可能没收到')
+          /* 没收到成功回执。回执是通知，队列一满就丢（设备侧 ble.c 只打了个 warning），
+           * 所以「没收到回执」不等于「没传上去」—— 去问设备图库名单，名单说了算。 */
+          this.verifyByList(name)
           return
         }
         setTimeout(tick, 200)
       }
       tick()
+    },
+    /* 传成功了：收尾 */
+    finishOk(name) {
+      this.progress = 100
+      this.sending = false
+      this.msg = '已保存到设备'
+      /* 缩略图用**裁剪后**的那张（= 设备上的那张），不是原图 */
+      this.rememberLocal(name, this._outPath || this.src)
+      state.imgProgress = null
+    },
+    /* 用设备图库名单核实这张图到底在不在：
+     * 在 -> 其实传成功了（只是回执丢了）；不在 -> 才判失败。 */
+    verifyByList(name) {
+      let done = false
+      let timer = null
+      const finish = (ok) => {
+        if (done) return
+        done = true
+        if (timer) clearTimeout(timer)
+        try { offPacket(onPkt) } catch (e) { /* ignore */ }
+        if (ok) {
+          console.log('[ebadge][crop] 名单里找到了这张图 -> 判定为已保存')
+          this.finishOk(name)
+        } else {
+          this.retryOrFail('设备一直没确认，可能没收到')
+        }
+      }
+      const onPkt = (pkt) => {
+        if (!pkt || pkt.type !== PKG.PHOTO_LIST || !pkt.json) return
+        const names = (pkt.json.names || '').split(',').filter(x => x)
+        if (names.indexOf(name) >= 0) finish(true)
+      }
+      timer = setTimeout(() => {
+        console.log('[ebadge][crop] 名单里没有这张图 -> 判定为失败')
+        finish(false)
+      }, 2500)
+      try { onPacket(onPkt) } catch (e) { /* ignore */ }
+      send(photoList(0)).catch(e => {
+        console.log('[ebadge][crop] 拉图库名单失败：' + ((e && (e.errMsg || e.message)) || e))
+      })
     },
     /* 等设备的「就绪」信号：0x04 回执 status=0 且 written=0 = 文件已建好、可以发片。
      * 超时（旧固件没有这条信号）就按 timeoutMs 返回，照发。 */
