@@ -5,4 +5,4 @@
  *     设备固件 2026.12.22 · App 2026.12.26a
  * 对不上号，就说明「设备上/App 里跑的不是你以为的那个版本」。
  */
-export const APP_BUILD = '2026.12.26i'
+export const APP_BUILD = '2026.12.26j'
