@@ -1,16 +1,17 @@
 <template>
   <view class="page">
     <view class="card">
-      <text class="t-title">一颗按键的三个手势</text>
+      <text class="t-title">一颗按键怎么按</text>
       <text class="t-tiny">消抖 20ms · 双击窗口 280ms · 长按 600ms</text>
       <view class="tbl">
         <view class="tr th"><text class="c1">场景</text><text class="c2">单击</text><text class="c3">双击</text><text class="c4">长按</text></view>
-        <view class="tr"><text class="c1">一般卡片</text><text class="c2">卡内动作</text><text class="c3">无</text><text class="c4">退出回菜单</text></view>
+        <view class="tr"><text class="c1">图库/木鱼/氛围灯/重置</text><text class="c2">卡内动作</text><text class="c3">无</text><text class="c4">退出回菜单</text></view>
         <view class="tr"><text class="c1">时钟/天气/日历</text><text class="c2">打开菜单</text><text class="c3">无</text><text class="c4">回菜单</text></view>
         <view class="tr"><text class="c1">倒计时卡</text><text class="c2">开始/暂停</text><text class="c3">退出回菜单</text><text class="c4">换时长</text></view>
         <view class="tr"><text class="c1">菜单里</text><text class="c2">下一项</text><text class="c3">无</text><text class="c4">确认进入</text></view>
       </view>
-      <text class="t-tiny">单击松手立刻生效，不用等；双击只在倒计时卡上表示“退出”，其余地方快速点两下就是两下。</text>
+      <text class="t-tiny">单击松手立刻生效，不用等；双击只在倒计时卡上表示「退出回菜单」（会把刚才那下开始/暂停撤回），其余地方快速点两下就是两下。</text>
+      <text class="t-tiny">要换卡：卡片上长按回菜单 → 单击选卡 → 长按进入（菜单只能单向循环，多点几下就到）。</text>
       <text class="t-tiny">没有长按熄屏：息屏时长在 App「设置 → 空闲息屏」里调（可设长亮）；息屏后按任意一下只唤醒，不会误触发动作。</text>
     </view>
 
@@ -33,7 +34,7 @@
     <view class="card">
       <text class="t-title">图库</text>
       <text class="t-sub">· App「图片」页：选图 → 拖动/捏合调整到黄圈里 → 下发。设备会存下来并按时轮播。</text>
-      <text class="t-sub">· 轮播间隔在 App 图片页顶部滑杆调（5~300 秒）。</text>
+      <text class="t-sub">· 轮播间隔在 App 图片页的「轮播间隔」里选或填（5~3600 秒）。</text>
       <text class="t-sub">· 在设备图库卡上单击 = 立刻切下一张。</text>
       <text class="t-sub">· App 图片页长按缩略图 = 删掉设备上那张图。</text>
       <text class="t-tiny">照片按 240×240 方形存，圆屏只显示中间圆，四角看不到。</text>
@@ -41,14 +42,14 @@
 
     <view class="card">
       <text class="t-title">倒计时</text>
-      <text class="t-sub">· 设备倒计时卡：单击 = 开始/暂停；双击 = 回菜单；长按 = 换时长（5→25→45→90 分钟循环）。</text>
+      <text class="t-sub">· 设备倒计时卡：单击 = 开始/暂停；长按 = 换时长（5→25→45→90 分钟循环）；双击 = 退出回菜单（撤回刚才那下切换）。</text>
       <text class="t-sub">· 到 0 自动停。</text>
     </view>
 
     <view class="card">
       <text class="t-title">木鱼 / 氛围灯</text>
-      <text class="t-sub">· 木鱼：单击 +1 功德（功德数会保存，重启不丢）。</text>
-      <text class="t-sub">· 氛围灯：单击换效果（纯色/呼吸/跑马/渐变/彩虹/脉冲）；颜色亮度在 App「灯效」页配置。</text>
+      <text class="t-sub">· 木鱼：单击 +1 功德（功德数会保存，重启不丢）；长按回菜单。</text>
+      <text class="t-sub">· 氛围灯：单击换效果（纯色/呼吸/跑马/渐变/彩虹/脉冲）；长按回菜单；颜色亮度在 App「灯效」页配置。</text>
     </view>
 
     <view class="card">
@@ -73,9 +74,9 @@ export default {
         { name: '天气', desc: '温度 + 天气图标 + 文案；单击打开菜单' },
         { name: '木鱼', desc: '单击敲一下 +1 功德（已保存）；长按回菜单' },
         { name: '氛围灯', desc: '单击换效果；长按回菜单' },
-        { name: '倒计时', desc: '单击开始/暂停；双击回菜单；长按换时长' },
+        { name: '倒计时', desc: '单击开始/暂停；双击回菜单（撤上一下）；长按换时长' },
         { name: '日历', desc: '公历 + 农历 + 节气 + 星期；单击打开菜单' },
-        { name: '重置设备', desc: '单击 → 6 秒内再点一次确认；清空配置并重启（图库保留）' },
+        { name: '重置设备', desc: '单击 → 6 秒内再点一次确认；长按回菜单；清空配置并重启（图库保留）' },
       ],
     }
   },
