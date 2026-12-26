@@ -185,6 +185,45 @@ export function compressToBytes(path, quality) {
   return tryForm(0)
 }
 
+/* 把字节写到 App 持久目录：_doc/ebadge_thumbs/<name>。
+ * 用 plus.io.FileWriter.writeAsBinary（DCloud 官方要求的二进制写法），
+ * 成功返回 '_doc/ebadge_thumbs/<name>'（可直接给 <image src>）。 */
+export function writePersistent(bytes, name) {
+  return new Promise((resolve, reject) => {
+    if (typeof plus === 'undefined' || !plus || !plus.io || !plus.io.requestFileSystem) {
+      reject(new Error('当前不是 App 端（无 plus.io）'))
+      return
+    }
+    const u8 = toBytes(bytes)
+    if (!u8.length) { reject(new Error('要写的数据是空的')); return }
+    try {
+      plus.io.requestFileSystem(plus.io.PRIVATE_DOC, fs => {
+        fs.root.getDirectory('ebadge_thumbs', { create: true }, dir => {
+          dir.getFile(name, { create: true }, fileEntry => {
+            fileEntry.createWriter(writer => {
+              writer.onwrite = () => resolve('_doc/ebadge_thumbs/' + name)
+              writer.onerror = e => reject(new Error('FileWriter 出错：' + ((e && e.message) || e)))
+              try { writer.writeAsBinary(u8.buffer) } catch (e) { reject(e) }
+            }, e => reject(new Error('createWriter 失败：' + ((e && e.message) || e))))
+          }, e => reject(new Error('getFile 失败：' + ((e && e.message) || e))))
+        }, e => reject(new Error('getDirectory 失败：' + ((e && e.message) || e))))
+      }, e => reject(new Error('requestFileSystem 失败：' + ((e && e.message) || e))))
+    } catch (e) { reject(e) }
+  })
+}
+
+/* 删本地文件（清理缓存用，失败就当没有） */
+export function removePersistent(path) {
+  return new Promise(resolve => {
+    if (!path || typeof plus === 'undefined' || !plus || !plus.io) return resolve(false)
+    try {
+      plus.io.resolveLocalFileSystemURL(toAbsolutePath(path), entry => {
+        entry.remove(() => resolve(true), () => resolve(false))
+      }, () => resolve(false))
+    } catch (e) { resolve(false) }
+  })
+}
+
 /* 把临时文件转成持久文件。
  * 用 uni.saveFile（App 端支持），它把临时文件**移动**到持久目录并返回 savedFilePath；
  * 原来的 copyFile 走 plus.io.copyTo 需要目标已存在，实测「路径不存在」会失败。 */

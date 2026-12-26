@@ -10,7 +10,7 @@
       <!-- 有图：缩略图网格（长按删除） -->
       <view v-if="deviceNames.length" class="grid">
         <view v-for="(p, i) in deviceNames" :key="p" class="cell">
-          <image class="circle thumb" :src="thumb(p)" mode="aspectFill" @longpress="remove(p, i)" />
+          <image class="circle thumb" :src="thumb(p)" mode="aspectFill" @longpress="remove(p, i)" @error="onThumbErr(p)" />
           <text class="name ell">{{ p }}</text>
           <text v-if="thumbState[p]" class="hint">{{ thumbState[p] }}</text>
         </view>
@@ -58,6 +58,7 @@
 <script>
 import { send, state, onPacket, offPacket } from '../../utils/ble.js'
 import { setGalleryInterval, delPhoto, photoList, photoReq } from '../../utils/protocol.js'
+import { writePersistent, removePersistent } from '../../utils/file.js'
 import { APP_BUILD } from '../../utils/build.js'
 
 const LOCAL_KEY = 'ebadge_local_photos'
@@ -139,6 +140,7 @@ export default {
       if (this.deviceNames.length < this.total) {
         this.fetchPage(Math.floor(this.deviceNames.length / PAGE_SIZE))
       } else {
+        this.pruneLocal()
         this.fetchNextThumb()
       }
     },
@@ -147,7 +149,8 @@ export default {
       if (this.pending) return
       for (let i = 0; i < this.deviceNames.length; i++) {
         const nm = this.deviceNames[i]
-        if (!nm || this.thumbs[nm] || this.fetching[nm]) continue
+        /* 本机已有缓存（上传时存的或上次读回存的）就不再向设备要 */
+        if (!nm || this.thumbs[nm] || this.local[nm] || this.fetching[nm]) continue
         this.fetching[nm] = true
         this.thumbState = Object.assign({}, this.thumbState, { [nm]: '读取中' })
         this.pending = { name: nm, off: 0, chunks: [] }
@@ -200,6 +203,10 @@ export default {
           } catch (e) {
             b64 = ''
           }
+          /* 读回来的真图存一份到本机（_doc/ebadge_thumbs），下次进页面直接显示 */
+          writePersistent(bytes, pend.name)
+            .then(p => this.rememberLocalThumb(pend.name, p))
+            .catch(e => console.log('[ebadge][photos] 缓存缩略图失败：' + ((e && e.message) || e)))
           if (b64) {
             this.thumbs = Object.assign({}, this.thumbs, {
               [pend.name]: 'data:image/jpeg;base64,' + b64,
@@ -226,6 +233,43 @@ export default {
       let s = this.deviceNames.length + ' / ' + this.total + ' 张'
       if (this.free >= 0) s += ' · 还能存约 ' + this.free + ' 张'
       return s
+    },
+    /* 把读回的缩略图记进本机缓存表 */
+    rememberLocalThumb(name, path) {
+      try {
+        const raw = uni.getStorageSync(LOCAL_KEY) || {}
+        raw[name] = path
+        uni.setStorageSync(LOCAL_KEY, raw)
+      } catch (e) { /* ignore */ }
+      this.local = Object.assign({}, this.local, { [name]: path })
+    },
+    /* 以设备名单为准：名单里没有的本机缓存清掉（图上删了 / 重刷固件清空图库） */
+    pruneLocal() {
+      const keep = {}
+      this.deviceNames.forEach(n => { keep[n] = true })
+      const stale = Object.keys(this.local).filter(n => !keep[n])
+      if (!stale.length) return
+      const next = Object.assign({}, this.local)
+      stale.forEach(n => {
+        const p = next[n]
+        delete next[n]
+        removePersistent(p)
+      })
+      this.local = next
+      try { uni.setStorageSync(LOCAL_KEY, next) } catch (e) { /* ignore */ }
+      console.log('[ebadge][photos] 清理失效本地缩略图：' + stale.length + ' 张')
+    },
+    /* 本地缓存文件读不出来（被清数据/换手机）-> 丢掉这条缓存，重新从设备读 */
+    onThumbErr(name) {
+      if (!name || !this.local[name]) return
+      const next = Object.assign({}, this.local)
+      delete next[name]
+      this.local = next
+      try { uni.setStorageSync(LOCAL_KEY, next) } catch (e) { /* ignore */ }
+      const th = Object.assign({}, this.thumbs)
+      delete th[name]
+      this.thumbs = th
+      this.fetchNextThumb()
     },
     localThumb(name) {
       return this.local[name] || ''
