@@ -2,8 +2,8 @@
     "name" : "小徽章",
     "appid" : "__UNI__308A33F",
     "description" : "电子吧唧 E-Badge 配置端",
-    "versionName" : "1.2.2",
-    "versionCode" : 122,
+    "versionName" : "1.2.3",
+    "versionCode" : 123,
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,

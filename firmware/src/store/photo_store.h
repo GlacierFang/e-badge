@@ -27,6 +27,8 @@ void photo_abort(void);
 
 /* 图片总数与第 n 张的文件名（n 从 0 开始） */
 int  photo_count(void);
+/* 还能再存几张：按 16KB 整簇算，返回剩余空闲簇数（每张 ≤16KB 的图占 1 簇） */
+int  photo_free_slots(void);
 const char *photo_name(int index);
 
 /* 删除某张图（App 端删图） */

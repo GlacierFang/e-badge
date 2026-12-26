@@ -223,10 +223,11 @@ void ble_send_state(void)
     snprintf(json, sizeof(json),
         "{\"fw\":\"%s\",\"card\":%d,\"merit\":%d,\"timerLeft\":%d,\"timerRun\":%d,"
         "\"lamp\":%d,\"lampColor\":%d,\"lampBrightness\":%d,"
-        "\"photos\":%d,\"interval\":%d,\"weatherValid\":%d}",
+        "\"photos\":%d,\"interval\":%d,\"weatherValid\":%d,\"free\":%d}",
         FW_VERSION, s_current_card, g_state.merit, g_state.timer_left, g_state.timer_running,
         g_state.lamp_effect, g_state.lamp_color, g_state.lamp_brightness,
-        photo_count(), g_state.gallery_interval, g_state.weather_valid);
+        photo_count(), g_state.gallery_interval, g_state.weather_valid,
+        photo_free_slots());
     ble_send(PKG_STATE, (const uint8_t *)json, (int)strlen(json));
 }
 

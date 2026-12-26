@@ -193,12 +193,21 @@ async function afterConnect(deviceId, resolve, reject) {
          * 所以这第一次「订阅后的第一写」必须由一个可重试的包来扛：
          * 这里发一个 PING（幂等、能重试），把机型的问题挡在这里，
          * 别让它砸在传图的第一片上。 */
-        try {
-          await writeOnce(encode(PKG.PING, new Uint8Array(0)))
-          console.log('[ebadge] 写通道预热完成')
-        } catch (e) {
-          console.warn('[ebadge] 写通道预热失败：' + ((e && (e.errMsg || e.message)) || e))
+        /* 安卓 App 端在 notify 订阅后**立刻写**容易报 10007（property not support）
+         * 或 10008 system error —— 系统缓存的特征属性还没刷新（uni 文档与社区都踩过）。
+         * 先等 300ms 再预热写；失败隔 300ms 再试一次，仍失败也不致命（正式写有 send() 重试）。 */
+        await wait(300)
+        let warm = false
+        for (let i = 0; i < 2 && !warm; i++) {
+          try {
+            await writeOnce(encode(PKG.PING, new Uint8Array(0)))
+            warm = true
+          } catch (e) {
+            console.warn('[ebadge] 写通道预热失败（不致命）：' + ((e && (e.errMsg || e.message)) || e))
+            if (i === 0) await wait(300)
+          }
         }
+        if (warm) console.log('[ebadge] 写通道预热完成')
       } catch (e) {
         console.warn('[ebadge] 订阅通知失败：' + ((e && (e.errMsg || e.message)) || e));
       }

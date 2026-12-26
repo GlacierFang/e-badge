@@ -201,6 +201,16 @@ void photo_abort(void)
     s_written = 0;
 }
 
+/* 还能再存几张：storage 分区挂的是 FAT，簇 16KB（allocation_unit_size）。
+ * esp_vfs_fat_info 给出剩余字节 = 空闲簇数 × 簇大小，所以除 16384 就是空闲簇数。
+ * 每张 ≤16KB 的图占 1 簇；更大的图占 2 簇，实际张数会少一些。 */
+int photo_free_slots(void)
+{
+    uint64_t total = 0, freeb = 0;
+    if (esp_vfs_fat_info(MOUNT_POINT, &total, &freeb) != ESP_OK) return 0;
+    return (int)(freeb / (16 * 1024));
+}
+
 int photo_count(void)
 {
     return s_count;

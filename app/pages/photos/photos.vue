@@ -4,7 +4,7 @@
     <view class="card">
       <view class="row between">
         <text class="t-title">设备上的图片</text>
-        <text class="t-sub">{{ deviceNames.length }} / {{ total }} 张</text>
+        <text class="t-sub">{{ countText() }}</text>
       </view>
 
       <!-- 有图：缩略图网格（长按删除） -->
@@ -76,6 +76,7 @@ export default {
                               否则 Vue 报 "APP_BUILD is not defined on the instance" */
       deviceNames: [],
       total: 0,
+      free: -1,        // 还能存几张（设备 0x09 状态里的 free，按 16KB/张估）
       local: {},        // name -> 本地缩略路径
       thumbs: {},       // name -> 设备回传的真实图片（data URL）
       thumbState: {},   // name -> '读取中' | '失败'
@@ -90,6 +91,7 @@ export default {
       if (!pkt) return
       if (pkt.type === 0x09) {
         if (pkt.json && pkt.json.fw) this.fw = pkt.json.fw
+        if (pkt.json && pkt.json.free != null) this.free = pkt.json.free
         /* 设备状态包（0x09）每 5 秒来一次（心跳）。只在**图库张数变了**时才重拉名单 ——
          * 否则固件每 5 秒就会收到一个 0x20，白白刷屏。 */
         const n = pkt.json && pkt.json.photos
@@ -109,6 +111,7 @@ export default {
     if (this._onPkt) offPacket(this._onPkt)
   },
   onShow() {
+    if (state.status && state.status.free != null) this.free = state.status.free
     this.sync()
   },
   methods: {
@@ -218,6 +221,11 @@ export default {
           this.requestChunk()
         }
       }
+    },
+    countText() {
+      let s = this.deviceNames.length + ' / ' + this.total + ' 张'
+      if (this.free >= 0) s += ' · 还能存约 ' + this.free + ' 张'
+      return s
     },
     localThumb(name) {
       return this.local[name] || ''
